@@ -1,5 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+
+const zoomLevels = [1, 1.25, 1.5, 2, 3, 4, 6, 8];
 
 function mimeType(name: string) {
   const extension = name.split(".").pop()?.toLowerCase();
@@ -63,16 +65,92 @@ export function Thumbnail({ sourceDir, fileName }: { sourceDir: string; fileName
   </span>;
 }
 
-export function ImageViewer({ sourceDir, fileName, zoomed, onZoom }: {
+export function ImageViewer({ sourceDir, fileName, onZoom }: {
   sourceDir: string;
   fileName: string;
-  zoomed: boolean;
   onZoom?: () => void;
 }) {
   const { url, error } = useImageUrl(sourceDir, fileName, Boolean(fileName));
-  return <div className={zoomed ? "image-viewer image-viewer-zoomed" : "image-viewer"}>
+  return <div className="image-viewer">
     {url ? <img src={url} alt={`Vista de ${fileName}`} /> :
       <div className="image-placeholder">{error ? "No se pudo mostrar esta imagen" : "Cargando imagen…"}</div>}
-    {url && !zoomed && onZoom && <button type="button" className="expand-button" onClick={onZoom}>Ampliar imagen ↗</button>}
+    {url && onZoom && <button type="button" className="expand-button" onClick={onZoom}>Ampliar imagen ↗</button>}
   </div>;
+}
+
+export function ZoomableImageViewer({ sourceDir, fileName, onClose }: {
+  sourceDir: string;
+  fileName: string;
+  onClose: () => void;
+}) {
+  const { url, error } = useImageUrl(sourceDir, fileName, true);
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const pendingCenter = useRef<{ x: number; y: number } | null>(null);
+  const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 });
+  const [imageSize, setImageSize] = useState({ width: 0, height: 0 });
+  const [zoomIndex, setZoomIndex] = useState(0);
+
+  useLayoutEffect(() => {
+    const viewport = viewportRef.current;
+    if (!viewport) return;
+    const measure = () => setViewportSize({ width: viewport.clientWidth, height: viewport.clientHeight });
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, []);
+
+  useEffect(() => {
+    setImageSize({ width: 0, height: 0 });
+    setZoomIndex(0);
+  }, [sourceDir, fileName]);
+
+  const fit = imageSize.width && imageSize.height && viewportSize.width && viewportSize.height
+    ? Math.min(1, viewportSize.width / imageSize.width, viewportSize.height / imageSize.height)
+    : 1;
+  const imageWidth = Math.round(imageSize.width * fit * zoomLevels[zoomIndex]);
+  const imageHeight = Math.round(imageSize.height * fit * zoomLevels[zoomIndex]);
+  const contentWidth = Math.max(viewportSize.width, imageWidth);
+  const contentHeight = Math.max(viewportSize.height, imageHeight);
+
+  useLayoutEffect(() => {
+    const viewport = viewportRef.current;
+    const center = pendingCenter.current;
+    if (!viewport || !center) return;
+    viewport.scrollLeft = center.x * viewport.scrollWidth - viewport.clientWidth / 2;
+    viewport.scrollTop = center.y * viewport.scrollHeight - viewport.clientHeight / 2;
+    pendingCenter.current = null;
+  }, [zoomIndex, viewportSize, imageSize]);
+
+  function changeZoom(nextIndex: number) {
+    const viewport = viewportRef.current;
+    if (viewport) {
+      pendingCenter.current = {
+        x: (viewport.scrollLeft + viewport.clientWidth / 2) / Math.max(1, viewport.scrollWidth),
+        y: (viewport.scrollTop + viewport.clientHeight / 2) / Math.max(1, viewport.scrollHeight),
+      };
+    }
+    setZoomIndex(nextIndex);
+  }
+
+  return <>
+    <div className="zoom-header">
+      <strong title={fileName}>{fileName}</strong>
+      <div className="zoom-controls" aria-label="Controles de zoom">
+        <button type="button" onClick={() => changeZoom(zoomIndex - 1)} disabled={!url || zoomIndex === 0} aria-label="Reducir zoom">−</button>
+        <output aria-live="polite">{Math.round(zoomLevels[zoomIndex] * 100)}%</output>
+        <button type="button" onClick={() => changeZoom(zoomIndex + 1)} disabled={!url || zoomIndex === zoomLevels.length - 1} aria-label="Aumentar zoom">+</button>
+        <button type="button" className="zoom-reset" onClick={() => changeZoom(0)} disabled={!url || zoomIndex === 0}>Ajustar</button>
+      </div>
+      <button type="button" className="zoom-close" onClick={onClose} aria-label="Cerrar imagen ampliada">×</button>
+    </div>
+    <div className={zoomIndex === 0 ? "zoom-viewport zoom-viewport-fit" : "zoom-viewport"} ref={viewportRef}>
+      <div className="zoom-content" style={{ width: contentWidth || "100%", height: contentHeight || "100%" }}>
+        {url ? <img src={url} alt={`Vista de ${fileName}`} onLoad={(event) => {
+          const { naturalWidth: width, naturalHeight: height } = event.currentTarget;
+          setImageSize((current) => current.width === width && current.height === height ? current : { width, height });
+        }} style={imageWidth ? { width: imageWidth, height: imageHeight } : undefined} /> :
+          <div className="image-placeholder">{error ? "No se pudo mostrar esta imagen" : "Cargando imagen…"}</div>}
+      </div>
+    </div>
+  </>;
 }

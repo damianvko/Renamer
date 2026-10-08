@@ -20,6 +20,7 @@ pub struct FileEntry {
 pub struct ScanResult {
     source_dir: String,
     suggested_output_parent: String,
+    suggested_output_name: String,
     files: Vec<FileEntry>,
 }
 
@@ -36,6 +37,7 @@ pub struct RowOverride {
 pub struct BatchRequest {
     source_dir: String,
     output_parent: String,
+    output_name: String,
     descending: bool,
     template: String,
     start_folio: u64,
@@ -191,6 +193,7 @@ pub fn scan_folder(source_dir: String, descending: bool) -> Result<ScanResult, S
     Ok(ScanResult {
         source_dir: source.to_string_lossy().into_owned(),
         suggested_output_parent: parent.to_string_lossy().into_owned(),
+        suggested_output_name: default_output_name(&source),
         files,
     })
 }
@@ -248,18 +251,27 @@ fn validate_name(name: &str) -> Option<String> {
     None
 }
 
-fn output_directory(source: &Path, output_parent: &Path) -> Result<PathBuf, String> {
+fn default_output_name(source: &Path) -> String {
     let source_name = source
         .file_name()
         .and_then(|part| part.to_str())
         .unwrap_or("imagenes");
-    let base = format!("{source_name}_renombrados");
+    format!("{source_name}_renombrados")
+}
+
+fn output_directory(output_parent: &Path, base: &str) -> Result<PathBuf, String> {
+    if let Some(error) = validate_name(base) {
+        return Err(format!("Nombre de carpeta de salida: {error}"));
+    }
     for index in 1..=9999 {
         let name = if index == 1 {
-            base.clone()
+            base.to_owned()
         } else {
             format!("{base}-{index}")
         };
+        if let Some(error) = validate_name(&name) {
+            return Err(format!("Nombre de carpeta de salida: {error}"));
+        }
         let candidate = output_parent.join(name);
         if !candidate.exists() {
             return Ok(candidate);
@@ -272,16 +284,26 @@ fn build_plan(request: &BatchRequest) -> Result<PlanResponse, String> {
     let source = canonical_directory(&request.source_dir)?;
     let output_parent = canonical_directory(&request.output_parent)?;
     let actual_files = list_images(&source, request.descending)?;
-    if actual_files != request.files {
+    let selected_names: HashSet<&str> = request
+        .files
+        .iter()
+        .map(|file| file.name.as_str())
+        .collect();
+    let selected_files: Vec<FileEntry> = actual_files
+        .iter()
+        .filter(|file| selected_names.contains(file.name.as_str()))
+        .cloned()
+        .collect();
+    if selected_names.len() != request.files.len() || selected_files != request.files {
         return Err(
             "La carpeta cambió desde que se cargó. Vuelve a cargar el lote antes de copiar.".into(),
         );
     }
 
-    let output_dir = output_directory(&source, &output_parent)?;
+    let output_dir = output_directory(&output_parent, &request.output_name)?;
     let mut errors = Vec::new();
-    if actual_files.is_empty() {
-        errors.push("La carpeta no contiene imágenes compatibles.".into());
+    if request.files.is_empty() {
+        errors.push("Selecciona al menos una imagen para copiar.".into());
     }
     let remainder = request
         .template
@@ -309,7 +331,7 @@ fn build_plan(request: &BatchRequest) -> Result<PlanResponse, String> {
         }
     };
 
-    let file_names: HashSet<&str> = actual_files.iter().map(|file| file.name.as_str()).collect();
+    let file_names = selected_names;
     let mut overrides = HashMap::new();
     for override_row in &request.overrides {
         if !file_names.contains(override_row.file_name.as_str()) {
@@ -328,11 +350,11 @@ fn build_plan(request: &BatchRequest) -> Result<PlanResponse, String> {
         }
     }
 
-    let mut rows = Vec::with_capacity(actual_files.len());
+    let mut rows = Vec::with_capacity(request.files.len());
     let mut target_names = HashSet::new();
     let mut next_folio = request.start_folio;
     let mut previous_folio = None;
-    for file in &actual_files {
+    for file in &request.files {
         let override_row = overrides.get(file.name.as_str()).copied();
         let folio = override_row.and_then(|row| row.folio).unwrap_or(next_folio);
         let date_input = override_row.and_then(|row| row.date.as_deref());

@@ -1,11 +1,12 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
-import { ImageViewer, Thumbnail } from "./ImagePreview";
+import { ImageViewer, Thumbnail, ZoomableImageViewer } from "./ImagePreview";
 import type { BatchRequest, CopyResult, EditableOverride, PlanResponse, ScanResult } from "./types";
 import "./App.css";
 
 const initialTemplate = "FOL {folio} {fecha} LIM ADICIONAL";
+const FILE_PAGE_SIZE = 30;
 
 function localToday() {
   const today = new Date();
@@ -29,8 +30,12 @@ function App() {
   const [startFolio, setStartFolio] = useState("1");
   const [defaultDate, setDefaultDate] = useState(localToday);
   const [outputParent, setOutputParent] = useState("");
+  const [outputName, setOutputName] = useState("");
   const [overrides, setOverrides] = useState<Record<string, EditableOverride>>({});
   const [selectedName, setSelectedName] = useState("");
+  const [visibleCount, setVisibleCount] = useState(FILE_PAGE_SIZE);
+  const [checkedNames, setCheckedNames] = useState<Set<string>>(new Set());
+  const [generatedNames, setGeneratedNames] = useState<Set<string>>(new Set());
   const [plan, setPlan] = useState<PlanResponse | null>(null);
   const [planning, setPlanning] = useState(false);
   const [previewError, setPreviewError] = useState("");
@@ -39,6 +44,9 @@ function App() {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [zoomOpen, setZoomOpen] = useState(false);
   const [completed, setCompleted] = useState<CopyResult | null>(null);
+  const [copyNotice, setCopyNotice] = useState<CopyResult | null>(null);
+  const fileListRef = useRef<HTMLDivElement>(null);
+  const loadMoreRef = useRef<HTMLDivElement>(null);
 
   const request = useMemo<BatchRequest | null>(() => {
     if (!scan || !outputParent) return null;
@@ -46,12 +54,13 @@ function App() {
     return {
       sourceDir: scan.sourceDir,
       outputParent,
+      outputName,
       descending,
       template,
       startFolio: Number.isSafeInteger(parsedFolio) && parsedFolio > 0 ? parsedFolio : 0,
       defaultDate,
-      files: scan.files,
-      overrides: Object.entries(overrides).map(([fileName, values]) => {
+      files: scan.files.filter((file) => checkedNames.has(file.name)),
+      overrides: Object.entries(overrides).filter(([fileName]) => checkedNames.has(fileName)).map(([fileName, values]) => {
         const parsedOverride = Number(values.folio);
         return {
           fileName,
@@ -61,7 +70,7 @@ function App() {
         };
       }),
     };
-  }, [scan, outputParent, descending, template, startFolio, defaultDate, overrides]);
+  }, [scan, outputParent, outputName, descending, template, startFolio, defaultDate, overrides, checkedNames]);
 
   useEffect(() => {
     if (!request) {
@@ -87,9 +96,55 @@ function App() {
   }, [request]);
 
   const selectedRow = plan?.rows.find((row) => row.sourceName === selectedName);
+  const rowsByName = useMemo(() => new Map(plan?.rows.map((row) => [row.sourceName, row] as const)), [plan]);
   const selectedIndex = scan?.files.findIndex((file) => file.name === selectedName) ?? -1;
   const selectedOverride = overrides[selectedName] ?? {};
   const issues = (plan?.errors.length ?? 0) + (plan?.rows.filter((row) => row.error).length ?? 0);
+
+  useEffect(() => {
+    if (selectedIndex >= visibleCount) {
+      setVisibleCount(Math.ceil((selectedIndex + 1) / FILE_PAGE_SIZE) * FILE_PAGE_SIZE);
+    }
+  }, [selectedIndex, visibleCount]);
+
+  useEffect(() => {
+    const list = fileListRef.current;
+    const sentinel = loadMoreRef.current;
+    if (!list || !sentinel || !scan || visibleCount >= scan.files.length) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) {
+        setVisibleCount((current) => Math.min(current + FILE_PAGE_SIZE, scan.files.length));
+      }
+    }, { root: list, rootMargin: "0px 0px 160px 0px" });
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [scan, visibleCount]);
+
+  useEffect(() => {
+    if (!copyNotice) return;
+    const timer = window.setTimeout(() => setCopyNotice(null), 10000);
+    return () => window.clearTimeout(timer);
+  }, [copyNotice]);
+
+  useEffect(() => {
+    const list = fileListRef.current;
+    const activeOption = list?.querySelector<HTMLElement>('[aria-current="true"]');
+    if (list && activeOption) {
+      const listBounds = list.getBoundingClientRect();
+      const optionBounds = activeOption.getBoundingClientRect();
+      const labelHeight = list.querySelector<HTMLElement>(".list-label")?.offsetHeight ?? 0;
+      const visibleTop = listBounds.top + labelHeight;
+
+      if (optionBounds.top < visibleTop) {
+        list.scrollTop += optionBounds.top - visibleTop;
+      } else if (optionBounds.bottom > listBounds.bottom) {
+        list.scrollTop += optionBounds.bottom - listBounds.bottom;
+      }
+    }
+    if (list && document.activeElement && list.contains(document.activeElement)) {
+      activeOption?.focus({ preventScroll: true });
+    }
+  }, [selectedName, visibleCount]);
 
   function updateOverride(fileName: string, field: keyof EditableOverride, value?: string) {
     setOverrides((current) => {
@@ -103,6 +158,22 @@ function App() {
     });
   }
 
+  function toggleChecked(fileName: string) {
+    setCheckedNames((current) => {
+      const next = new Set(current);
+      if (next.has(fileName)) next.delete(fileName);
+      else next.add(fileName);
+      return next;
+    });
+  }
+
+  function toggleAllChecked() {
+    if (!scan) return;
+    setCheckedNames((current) => current.size === scan.files.length
+      ? new Set()
+      : new Set(scan.files.map((file) => file.name)));
+  }
+
   async function chooseSource() {
     try {
       const chosen = await open({ directory: true, multiple: false, title: "Seleccionar carpeta de imágenes" });
@@ -111,8 +182,13 @@ function App() {
       setActionError("");
       const result = await invoke<ScanResult>("scan_folder", { sourceDir: chosen, descending });
       setScan(result);
+      setVisibleCount(FILE_PAGE_SIZE);
       setOutputParent(result.suggestedOutputParent);
+      setOutputName(result.suggestedOutputName);
       setSelectedName(result.files[0]?.name ?? "");
+      setCheckedNames(new Set(result.files.map((file) => file.name)));
+      setGeneratedNames(new Set());
+      setCopyNotice(null);
       setOverrides({});
     } catch (error) {
       setActionError(errorText(error));
@@ -132,6 +208,8 @@ function App() {
       const result = await invoke<ScanResult>("scan_folder", { sourceDir: scan.sourceDir, descending: value });
       setDescending(value);
       setScan(result);
+      setVisibleCount(FILE_PAGE_SIZE);
+      setCheckedNames((current) => new Set(result.files.filter((file) => current.has(file.name)).map((file) => file.name)));
       if (!result.files.some((file) => file.name === selectedName)) setSelectedName(result.files[0]?.name ?? "");
     } catch (error) {
       setActionError(errorText(error));
@@ -147,6 +225,9 @@ function App() {
       setActionError("");
       const result = await invoke<ScanResult>("scan_folder", { sourceDir: scan.sourceDir, descending });
       setScan(result);
+      setVisibleCount(FILE_PAGE_SIZE);
+      setCheckedNames((current) => new Set(result.files.filter((file) => current.has(file.name) || !scan.files.some((previous) => previous.name === file.name)).map((file) => file.name)));
+      setGeneratedNames((current) => new Set(result.files.filter((file) => current.has(file.name) && scan.files.some((previous) => previous.name === file.name && previous.size === file.size && previous.modifiedMs === file.modifiedMs)).map((file) => file.name)));
       setOverrides((current) => Object.fromEntries(
         Object.entries(current).filter(([name]) => result.files.some((file) => file.name === name)),
       ));
@@ -179,6 +260,8 @@ function App() {
         expectedTargets: plan.rows.map((row) => row.targetName),
       });
       setCompleted(result);
+      setCopyNotice(result);
+      setGeneratedNames((current) => new Set([...current, ...request.files.map((file) => file.name)]));
     } catch (error) {
       setActionError(errorText(error));
     } finally {
@@ -193,11 +276,6 @@ function App() {
     </header>
 
     <main className="workspace">
-      <section className="intro">
-        <div><div className="eyebrow">LOTE DE IMÁGENES</div><h1>Configura la secuencia una vez, revisa las excepciones y conserva intactos los originales.</h1></div>
-        <div className="step-line"><span>01 Seleccionar</span><span>02 Revisar</span><span>03 Copiar</span></div>
-      </section>
-
       <div className="layout">
         <aside className="settings-panel">
           <section className="panel-section">
@@ -205,7 +283,7 @@ function App() {
             <button type="button" className="primary-outline full-button" onClick={chooseSource} disabled={busy}>Elegir carpeta <span>↗</span></button>
             {scan && <div className="path-card" title={readablePath(scan.sourceDir)}><span>ORIGEN</span><strong>{readablePath(scan.sourceDir)}</strong></div>}
             <div className="field-row compact-row"><label htmlFor="order">Orden de archivos</label><select id="order" value={descending ? "desc" : "asc"} onChange={(event) => changeOrder(event.target.value === "desc")} disabled={busy}><option value="asc">Nombre · ascendente</option><option value="desc">Nombre · descendente</option></select></div>
-            <div className="microcopy">Orden natural: “Imagen 2” aparece antes de “Imagen 10”.</div>
+            <div className="microcopy">Orden natural: {descending ? "“Imagen 10” aparece antes de “Imagen 2”." : "“Imagen 2” aparece antes de “Imagen 10”."}</div>
             {scan && <button type="button" className="text-button" onClick={refreshFiles} disabled={busy}>↻ Actualizar carpeta</button>}
           </section>
 
@@ -220,28 +298,38 @@ function App() {
           <section className="panel-section output-section">
             <div className="section-heading"><span className="section-number">03</span><div><h2>Carpeta de salida</h2><p>Se creará una carpeta nueva</p></div></div>
             <div className="field-row"><label htmlFor="output-parent">Ubicación</label><div className="picker-row"><input id="output-parent" value={readablePath(outputParent)} placeholder="Elige primero el origen" readOnly title={readablePath(outputParent)} /><button type="button" onClick={chooseOutputParent} disabled={!scan || busy} aria-label="Cambiar ubicación de salida">…</button></div></div>
+            <div className="field-row output-name-row"><label htmlFor="output-name">Nombre de la carpeta</label><input id="output-name" value={outputName} onChange={(event) => setOutputName(event.target.value)} disabled={!scan || busy} spellCheck={false} /></div>
             {plan && <div className="destination-note" title={readablePath(plan.outputDir)}>Se creará: <strong>{readablePath(plan.outputDir)}</strong></div>}
           </section>
         </aside>
 
         <section className="review-panel">
-          <div className="review-header"><div><div className="eyebrow">VISTA PREVIA</div><h2>Revisar nombres</h2><p>{scan ? `${scan.files.length} imágenes en el lote` : "Selecciona una carpeta para empezar"}</p></div>{scan && <div className={issues ? "count-badge count-badge-error" : "count-badge"}>{planning ? "Calculando…" : issues ? `${issues} por revisar` : "Listo para revisar"}</div>}</div>
+          <div className="review-header"><div><div className="eyebrow">VISTA PREVIA</div><h2>Revisar nombres</h2><p>{scan ? `${checkedNames.size} de ${scan.files.length} imágenes seleccionadas para copiar` : "Selecciona una carpeta para empezar"}</p></div>{scan && <div className={issues ? "count-badge count-badge-error" : "count-badge"}>{planning ? "Calculando…" : issues ? `${issues} por revisar` : "Listo para revisar"}</div>}</div>
           {actionError && <div className="alert alert-error" role="alert">{actionError}</div>}
           {previewError && <div className="alert alert-error" role="alert">{previewError}</div>}
           {plan?.errors.map((error) => <div className="alert alert-error" role="alert" key={error}>{error}</div>)}
-          {completed && <div className="alert alert-success" role="status"><strong>{completed.count} imágenes copiadas.</strong><span>Carpeta: {readablePath(completed.outputDir)}</span></div>}
 
           {!scan ? <div className="empty-state"><div className="empty-icon">▧</div><h3>Todo empieza con una carpeta</h3><p>Elige dónde están las imágenes. Podrás revisar cada nombre antes de crear las copias.</p><button type="button" className="primary-button" onClick={chooseSource}>Seleccionar imágenes</button></div> : scan.files.length === 0 ? <div className="empty-state"><div className="empty-icon">○</div><h3>No encontramos imágenes compatibles</h3><p>Esta carpeta no contiene JPG, JPEG, PNG o WebP directamente en ella.</p></div> :
             <div className="review-body">
-              <div className="file-list" role="listbox" aria-label="Archivos del lote"><div className="list-label"><span>ARCHIVOS</span><span>{scan.files.length}</span></div>{scan.files.map((file, index) => {
-                const row = plan?.rows[index];
+              <div className="file-list" ref={fileListRef} aria-label="Archivos del lote" tabIndex={0} onKeyDown={(event) => {
+                if ((event.key !== "ArrowDown" && event.key !== "ArrowUp") || !scan.files.length) return;
+                event.preventDefault();
+                const currentIndex = Math.max(0, selectedIndex);
+                const nextIndex = event.key === "ArrowDown"
+                  ? Math.min(scan.files.length - 1, currentIndex + 1)
+                  : Math.max(0, currentIndex - 1);
+                setSelectedName(scan.files[nextIndex].name);
+              }}><div className="list-label"><div className="list-label-heading"><span>ARCHIVOS</span><span>{scan.files.length}</span></div><button type="button" className="select-all-button" onClick={toggleAllChecked} disabled={busy} aria-pressed={checkedNames.size === scan.files.length}><span aria-hidden="true">{checkedNames.size === scan.files.length ? "−" : "✓"}</span>{checkedNames.size === scan.files.length ? "Deseleccionar todas" : "Seleccionar todas"}</button></div>{scan.files.slice(0, visibleCount).map((file) => {
+                const row = rowsByName.get(file.name);
                 const active = file.name === selectedName;
-                return <button type="button" role="option" aria-selected={active} className={`file-row${active ? " active" : ""}${row?.error ? " invalid" : ""}`} key={file.name} onClick={() => setSelectedName(file.name)}><Thumbnail sourceDir={scan.sourceDir} fileName={file.name} /><span className="file-row-copy"><strong title={file.name}>{file.name}</strong><small title={row?.targetName ?? ""}>{row?.targetName ?? "Calculando nombre…"}</small></span><span className="row-state">{row?.error ? "!" : active ? "›" : ""}</span></button>;
-              })}</div>
+                const checked = checkedNames.has(file.name);
+                const generated = generatedNames.has(file.name);
+                return <div className={`file-row${active ? " active" : ""}${row?.error ? " invalid" : ""}${checked ? "" : " excluded"}`} key={file.name}><input type="checkbox" checked={checked} onChange={() => toggleChecked(file.name)} disabled={busy} aria-label={`Copiar ${file.name}`} title={checked ? "Quitar de la copia" : "Incluir en la copia"} /><button type="button" className="file-row-main" aria-current={active ? "true" : undefined} onClick={() => setSelectedName(file.name)}><Thumbnail sourceDir={scan.sourceDir} fileName={file.name} /><span className="file-row-copy"><strong title={file.name}>{file.name}</strong><small title={row?.targetName ?? ""}>{checked ? row?.targetName ?? "Calculando nombre…" : "No se copiará"}</small></span></button>{generated && <span className="generated-badge" title="Copia generada" aria-label="Copia generada">✓</span>}<span className="row-state">{row?.error ? "!" : active ? "›" : ""}</span></div>;
+              })}{visibleCount < scan.files.length && <div className="list-load-more" ref={loadMoreRef} role="status">Mostrando {visibleCount} de {scan.files.length} imágenes · Cargando más al desplazarte…</div>}</div>
               <div className="inspector">
-                <div className="inspector-top"><div><span className="inspector-kicker">IMAGEN {selectedIndex + 1} DE {scan.files.length}</span><h3 title={selectedName}>{selectedName}</h3></div><button type="button" className="plain-button" onClick={() => setZoomOpen(true)} disabled={!selectedName}>Ampliar ↗</button></div>
-                <ImageViewer sourceDir={scan.sourceDir} fileName={selectedName} zoomed={false} onZoom={() => setZoomOpen(true)} />
-                <div className="name-comparison"><span>NOMBRE PROPUESTO</span><strong title={selectedRow?.targetName}>{selectedRow?.targetName ?? "Calculando…"}</strong>{selectedRow?.error && <small className="row-error">{selectedRow.error}</small>}</div>
+                <div className="inspector-top"><div><span className="inspector-kicker">IMAGEN {selectedIndex + 1} DE {scan.files.length}</span><h3 title={selectedName}>{selectedName}</h3></div></div>
+                <ImageViewer sourceDir={scan.sourceDir} fileName={selectedName} onZoom={() => setZoomOpen(true)} />
+                <div className="name-comparison"><span>NOMBRE PROPUESTO</span><strong title={selectedRow?.targetName}>{checkedNames.has(selectedName) ? selectedRow?.targetName ?? "Calculando…" : "Esta imagen no se copiará"}</strong>{selectedRow?.error && <small className="row-error">{selectedRow.error}</small>}</div>
                 <div className="correction-header"><h4>Corregir esta imagen</h4><p>Los folios siguientes continúan desde el cambio.</p></div>
                 <div className="fields-two correction-fields"><div className="field-row"><label htmlFor="row-folio">Folio</label><input id="row-folio" type="number" min="1" step="1" value={selectedOverride.folio ?? (selectedRow ? String(selectedRow.folio) : "")} onChange={(event) => updateOverride(selectedName, "folio", event.target.value)} disabled={busy || !selectedRow} />{selectedOverride.folio !== undefined && <button type="button" className="reset-link" onClick={() => updateOverride(selectedName, "folio")}>Usar secuencia</button>}</div><div className="field-row"><label htmlFor="row-date">Fecha</label><input id="row-date" type="date" value={selectedOverride.date ?? defaultDate} onChange={(event) => updateOverride(selectedName, "date", event.target.value)} disabled={busy || !selectedRow} />{selectedOverride.date !== undefined && <button type="button" className="reset-link" onClick={() => updateOverride(selectedName, "date")}>Usar fecha del lote</button>}</div></div>
               </div>
@@ -251,8 +339,10 @@ function App() {
       </div>
     </main>
 
+    {copyNotice && <div className="copy-toast" role="status" aria-live="polite"><span className="copy-toast-icon" aria-hidden="true">✓</span><div className="copy-toast-copy"><strong>{copyNotice.count} imágenes copiadas</strong><span title={readablePath(copyNotice.outputDir)}>Carpeta: {readablePath(copyNotice.outputDir)}</span></div><button type="button" onClick={() => setCopyNotice(null)} aria-label="Cerrar notificación">×</button></div>}
+
     {confirmOpen && plan && <div className="modal-backdrop" role="presentation" onMouseDown={() => setConfirmOpen(false)}><div className="modal-card" role="dialog" aria-modal="true" aria-labelledby="confirm-title" onMouseDown={(event) => event.stopPropagation()}><div className="modal-kicker">CONFIRMAR LOTE</div><h2 id="confirm-title">¿Crear las copias renombradas?</h2><p>Se copiarán {plan.rows.length} imágenes a una carpeta nueva. Revisa el destino y algunos ejemplos antes de continuar.</p><div className="modal-destination">{readablePath(plan.outputDir)}</div><div className="sample-names">{plan.rows.slice(0, 3).map((row) => <div key={row.sourceName}><span>{row.sourceName}</span><strong>→ {row.targetName}</strong></div>)}{plan.rows.length > 3 && <small>y {plan.rows.length - 3} archivos más…</small>}</div><div className="modal-actions"><button type="button" className="secondary-button" onClick={() => setConfirmOpen(false)}>Volver a revisar</button><button type="button" className="primary-button" onClick={copyBatch}>Copiar imágenes</button></div></div></div>}
-    {zoomOpen && scan && selectedName && <div className="modal-backdrop zoom-backdrop" role="presentation" onMouseDown={() => setZoomOpen(false)}><div className="zoom-card" role="dialog" aria-modal="true" aria-label={`Imagen ampliada: ${selectedName}`} onMouseDown={(event) => event.stopPropagation()}><div className="zoom-header"><strong>{selectedName}</strong><button type="button" onClick={() => setZoomOpen(false)} aria-label="Cerrar imagen ampliada">×</button></div><ImageViewer sourceDir={scan.sourceDir} fileName={selectedName} zoomed /></div></div>}
+    {zoomOpen && scan && selectedName && <div className="modal-backdrop zoom-backdrop" role="presentation" onMouseDown={() => setZoomOpen(false)}><div className="zoom-card" role="dialog" aria-modal="true" aria-label={`Imagen ampliada: ${selectedName}`} onMouseDown={(event) => event.stopPropagation()}><ZoomableImageViewer sourceDir={scan.sourceDir} fileName={selectedName} onClose={() => setZoomOpen(false)} /></div></div>}
   </div>;
 }
 
