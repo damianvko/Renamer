@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { ImageViewer, Thumbnail, ZoomableImageViewer } from "./ImagePreview";
+import { Guide } from "./Guide";
 import type { BatchRequest, CopyResult, EditableOverride, PlanResponse, ScanResult } from "./types";
 import "./App.css";
 
@@ -45,6 +46,8 @@ function App() {
   const [zoomOpen, setZoomOpen] = useState(false);
   const [completed, setCompleted] = useState<CopyResult | null>(null);
   const [copyNotice, setCopyNotice] = useState<CopyResult | null>(null);
+  const [guideOpen, setGuideOpen] = useState(false);
+  const helpButtonRef = useRef<HTMLButtonElement>(null);
   const fileListRef = useRef<HTMLDivElement>(null);
   const loadMoreRef = useRef<HTMLDivElement>(null);
 
@@ -125,6 +128,10 @@ function App() {
     const timer = window.setTimeout(() => setCopyNotice(null), 10000);
     return () => window.clearTimeout(timer);
   }, [copyNotice]);
+
+  useEffect(() => {
+    if (confirmOpen || zoomOpen) setGuideOpen(false);
+  }, [confirmOpen, zoomOpen]);
 
   useEffect(() => {
     const list = fileListRef.current;
@@ -273,21 +280,22 @@ function App() {
     <header className="topbar">
       <div className="brand-mark">F<span>·</span></div>
       <div className="brand-copy"><strong>Renombrador de folios</strong><span>Prepara, revisa y copia tus imágenes</span></div>
+      <button type="button" className="help-button" ref={helpButtonRef} onClick={() => setGuideOpen(true)} aria-label="Abrir guía paso a paso" title="Abrir guía paso a paso">?</button>
     </header>
 
     <main className="workspace">
       <div className="layout">
         <aside className="settings-panel">
-          <section className="panel-section">
+          <section className="panel-section source-section">
             <div className="section-heading"><span className="section-number">01</span><div><h2>Carpeta de origen</h2><p>Imágenes del lote actual</p></div></div>
             <button type="button" className="primary-outline full-button" onClick={chooseSource} disabled={busy}>Elegir carpeta <span>↗</span></button>
             {scan && <div className="path-card" title={readablePath(scan.sourceDir)}><span>ORIGEN</span><strong>{readablePath(scan.sourceDir)}</strong></div>}
-            <div className="field-row compact-row"><label htmlFor="order">Orden de archivos</label><select id="order" value={descending ? "desc" : "asc"} onChange={(event) => changeOrder(event.target.value === "desc")} disabled={busy}><option value="asc">Nombre · ascendente</option><option value="desc">Nombre · descendente</option></select></div>
+            <div className="field-row compact-row order-field"><label htmlFor="order">Orden de archivos</label><select id="order" value={descending ? "desc" : "asc"} onChange={(event) => changeOrder(event.target.value === "desc")} disabled={busy}><option value="asc">Nombre · ascendente</option><option value="desc">Nombre · descendente</option></select></div>
             <div className="microcopy">Orden natural: {descending ? "“Imagen 10” aparece antes de “Imagen 2”." : "“Imagen 2” aparece antes de “Imagen 10”."}</div>
             {scan && <button type="button" className="text-button" onClick={refreshFiles} disabled={busy}>↻ Actualizar carpeta</button>}
           </section>
 
-          <section className="panel-section">
+          <section className="panel-section naming-section">
             <div className="section-heading"><span className="section-number">02</span><div><h2>Regla del nombre</h2><p>Se aplica en el orden elegido</p></div></div>
             <div className="field-row"><label htmlFor="template">Plantilla</label><input id="template" value={template} onChange={(event) => setTemplate(event.target.value)} spellCheck={false} disabled={busy} /></div>
             <div className="token-help">Usa <code>{"{folio}"}</code> y <code>{"{fecha}"}</code> una vez cada uno.</div>
@@ -343,6 +351,7 @@ function App() {
 
     {confirmOpen && plan && <div className="modal-backdrop" role="presentation" onMouseDown={() => setConfirmOpen(false)}><div className="modal-card" role="dialog" aria-modal="true" aria-labelledby="confirm-title" onMouseDown={(event) => event.stopPropagation()}><div className="modal-kicker">CONFIRMAR LOTE</div><h2 id="confirm-title">¿Crear las copias renombradas?</h2><p>Se copiarán {plan.rows.length} imágenes a una carpeta nueva. Revisa el destino y algunos ejemplos antes de continuar.</p><div className="modal-destination">{readablePath(plan.outputDir)}</div><div className="sample-names">{plan.rows.slice(0, 3).map((row) => <div key={row.sourceName}><span>{row.sourceName}</span><strong>→ {row.targetName}</strong></div>)}{plan.rows.length > 3 && <small>y {plan.rows.length - 3} archivos más…</small>}</div><div className="modal-actions"><button type="button" className="secondary-button" onClick={() => setConfirmOpen(false)}>Volver a revisar</button><button type="button" className="primary-button" onClick={copyBatch}>Copiar imágenes</button></div></div></div>}
     {zoomOpen && scan && selectedName && <div className="modal-backdrop zoom-backdrop" role="presentation" onMouseDown={() => setZoomOpen(false)}><div className="zoom-card" role="dialog" aria-modal="true" aria-label={`Imagen ampliada: ${selectedName}`} onMouseDown={(event) => event.stopPropagation()}><ZoomableImageViewer sourceDir={scan.sourceDir} fileName={selectedName} onClose={() => setZoomOpen(false)} /></div></div>}
+    {guideOpen && <Guide hasFiles={Boolean(scan?.files.length)} onClose={() => { setGuideOpen(false); window.requestAnimationFrame(() => helpButtonRef.current?.focus()); }} />}
   </div>;
 }
 
