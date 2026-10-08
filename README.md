@@ -1,0 +1,48 @@
+# Renombrador de folios
+
+Aplicación de escritorio para Windows que prepara nombres de imágenes por lote y crea copias renombradas. Los archivos originales permanecen en su carpeta.
+
+## Flujo
+
+1. Seleccionar una carpeta con imágenes JPG, JPEG, PNG o WebP.
+2. Elegir orden natural por nombre, ascendente o descendente.
+3. Escribir una plantilla con `{folio}` y `{fecha}`, un folio inicial y una fecha general.
+4. Revisar imagen y nombre propuesto; corregir folio o fecha de cualquier fila.
+5. Confirmar la copia a una carpeta nueva. La extensión de cada archivo se conserva.
+
+Ejemplo: `FOL {folio} {fecha} LIM ADICIONAL` con folio `11894` y fecha `2026-10-02` produce `FOL 11894 02102026 LIM ADICIONAL.jpg` para un archivo JPG.
+
+La corrección de un folio actúa como punto de partida para los siguientes. Por ejemplo, si una fila pasa de 11891 a 11893, la siguiente será 11894. La corrección de fecha afecta solamente su fila.
+
+## Avance por fases
+
+Una fase principal se marca al comprobar su funcionamiento en la aplicación. La implementación puede estar terminada antes de esa comprobación.
+
+- [ ] **1. Preparar el lote:** selección de carpeta, imágenes compatibles y orden natural en ambos sentidos.
+  - [x] Implementado.
+  - [ ] Comprobado en la aplicación con archivos reales.
+- [ ] **2. Generar nombres:** plantilla editable, folio inicial, fecha `DDMMYYYY` y extensión original.
+  - [x] Implementado.
+  - [ ] Comprobado en la aplicación con un lote real.
+- [ ] **3. Revisar y corregir:** miniaturas, vista ampliada, cambios por fila y avisos de nombres inválidos.
+  - [x] Implementado.
+  - [ ] Comprobado visualmente y con saltos de folio reales.
+- [ ] **4. Copiar con seguridad:** confirmación, carpeta nueva, originales intactos y errores claros.
+  - [x] Implementado con validación repetida y carpeta temporal.
+  - [ ] Comprobado con copia correcta y con un fallo de acceso simulado.
+- [ ] **5. Refinar tras probarlo con la usuaria:** decidir si hacen falta plantillas guardadas, atajos o lectura automática de texto en imágenes.
+
+## Casos de aceptación pendientes
+
+- `Imagen 2` se asigna antes que `Imagen 10` en ascendente y después en descendente.
+- Cambiar una fila a un folio posterior continúa la secuencia desde ese número.
+- Una fecha particular cambia sólo su archivo; la fecha general sigue en el resto.
+- Un nombre inválido, repetido o un archivo modificado después de cargar el lote impide la copia.
+- El nombre visto en la propuesta coincide con el de la copia final.
+- Un fallo de copia no modifica originales ni deja una carpeta final incompleta.
+
+## Notas técnicas
+
+Interfaz React y TypeScript; operaciones de archivos en comandos Rust de Tauri. El selector de carpetas usa `@tauri-apps/plugin-dialog`. Los comandos principales son `scan_folder`, `preview_batch`, `read_image` y `copy_batch`.
+
+Por instrucción del proyecto no se ejecutan compilaciones. Las revisiones locales se limitan a sintaxis y análisis estático; la validación funcional en la aplicación queda pendiente.

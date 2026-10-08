@@ -1,0 +1,16 @@
+export type FileEntry = { name: string; size: number; modifiedMs: number };
+export type ScanResult = { sourceDir: string; suggestedOutputParent: string; files: FileEntry[] };
+export type PlanRow = { sourceName: string; targetName: string; folio: number; date: string; error: string | null };
+export type PlanResponse = { rows: PlanRow[]; outputDir: string; errors: string[]; canCopy: boolean };
+export type CopyResult = { outputDir: string; count: number };
+export type EditableOverride = { folio?: string; date?: string };
+export type BatchRequest = {
+  sourceDir: string;
+  outputParent: string;
+  descending: boolean;
+  template: string;
+  startFolio: number;
+  defaultDate: string;
+  files: FileEntry[];
+  overrides: { fileName: string; folio: number | null; date: string | null }[];
+};

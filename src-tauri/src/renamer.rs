@@ -1,0 +1,531 @@
+use serde::{Deserialize, Serialize};
+use std::cmp::Ordering;
+use std::collections::{HashMap, HashSet};
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
+use tauri::ipc::Response;
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FileEntry {
+    name: String,
+    size: u64,
+    modified_ms: u64,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScanResult {
+    source_dir: String,
+    suggested_output_parent: String,
+    files: Vec<FileEntry>,
+}
+
+#[derive(Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RowOverride {
+    file_name: String,
+    folio: Option<u64>,
+    date: Option<String>,
+}
+
+#[derive(Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BatchRequest {
+    source_dir: String,
+    output_parent: String,
+    descending: bool,
+    template: String,
+    start_folio: u64,
+    default_date: String,
+    files: Vec<FileEntry>,
+    overrides: Vec<RowOverride>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlanRow {
+    source_name: String,
+    target_name: String,
+    folio: u64,
+    date: String,
+    error: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlanResponse {
+    rows: Vec<PlanRow>,
+    output_dir: String,
+    errors: Vec<String>,
+    can_copy: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CopyResult {
+    output_dir: String,
+    count: usize,
+}
+
+fn canonical_directory(path: &str) -> Result<PathBuf, String> {
+    let directory =
+        fs::canonicalize(path).map_err(|error| format!("No se puede abrir la carpeta: {error}"))?;
+    if !directory.is_dir() {
+        return Err("La ruta seleccionada no es una carpeta.".into());
+    }
+    Ok(directory)
+}
+
+fn image_extension(name: &str) -> Option<&str> {
+    let (_, extension) = name.rsplit_once('.')?;
+    if ["jpg", "jpeg", "png", "webp"]
+        .iter()
+        .any(|allowed| extension.eq_ignore_ascii_case(allowed))
+    {
+        Some(extension)
+    } else {
+        None
+    }
+}
+
+fn modified_ms(metadata: &fs::Metadata) -> u64 {
+    metadata
+        .modified()
+        .ok()
+        .and_then(|value| value.duration_since(UNIX_EPOCH).ok())
+        .map(|value| value.as_millis().min(u64::MAX as u128) as u64)
+        .unwrap_or(0)
+}
+
+fn natural_cmp(left: &str, right: &str) -> Ordering {
+    let a = left.as_bytes();
+    let b = right.as_bytes();
+    let (mut i, mut j) = (0, 0);
+    while i < a.len() && j < b.len() {
+        if a[i].is_ascii_digit() && b[j].is_ascii_digit() {
+            let (start_i, start_j) = (i, j);
+            while i < a.len() && a[i].is_ascii_digit() {
+                i += 1;
+            }
+            while j < b.len() && b[j].is_ascii_digit() {
+                j += 1;
+            }
+            let number_a = &a[start_i..i];
+            let number_b = &b[start_j..j];
+            let trimmed_a = number_a
+                .iter()
+                .position(|digit| *digit != b'0')
+                .unwrap_or(number_a.len() - 1);
+            let trimmed_b = number_b
+                .iter()
+                .position(|digit| *digit != b'0')
+                .unwrap_or(number_b.len() - 1);
+            let number_a = &number_a[trimmed_a..];
+            let number_b = &number_b[trimmed_b..];
+            let order = number_a
+                .len()
+                .cmp(&number_b.len())
+                .then_with(|| number_a.cmp(number_b));
+            if order != Ordering::Equal {
+                return order;
+            }
+        } else {
+            let order = a[i].to_ascii_lowercase().cmp(&b[j].to_ascii_lowercase());
+            if order != Ordering::Equal {
+                return order;
+            }
+            i += 1;
+            j += 1;
+        }
+    }
+    a.len().cmp(&b.len()).then_with(|| left.cmp(right))
+}
+
+fn list_images(directory: &Path, descending: bool) -> Result<Vec<FileEntry>, String> {
+    let mut files = Vec::new();
+    for item in
+        fs::read_dir(directory).map_err(|error| format!("No se puede leer la carpeta: {error}"))?
+    {
+        let item = item.map_err(|error| format!("No se puede leer una entrada: {error}"))?;
+        if !item
+            .file_type()
+            .map_err(|error| error.to_string())?
+            .is_file()
+        {
+            continue;
+        }
+        let Some(name) = item.file_name().to_str().map(str::to_owned) else {
+            continue;
+        };
+        if image_extension(&name).is_none() {
+            continue;
+        }
+        let metadata = item
+            .metadata()
+            .map_err(|error| format!("No se puede leer {name}: {error}"))?;
+        files.push(FileEntry {
+            name,
+            size: metadata.len(),
+            modified_ms: modified_ms(&metadata),
+        });
+    }
+    files.sort_by(|left, right| {
+        let order = natural_cmp(&left.name, &right.name);
+        if descending {
+            order.reverse()
+        } else {
+            order
+        }
+    });
+    Ok(files)
+}
+
+#[tauri::command]
+pub fn scan_folder(source_dir: String, descending: bool) -> Result<ScanResult, String> {
+    let source = canonical_directory(&source_dir)?;
+    let parent = source.parent().unwrap_or(&source);
+    let files = list_images(&source, descending)?;
+    Ok(ScanResult {
+        source_dir: source.to_string_lossy().into_owned(),
+        suggested_output_parent: parent.to_string_lossy().into_owned(),
+        files,
+    })
+}
+
+fn formatted_date(value: &str) -> Result<String, String> {
+    let parts: Vec<&str> = value.split('-').collect();
+    if parts.len() != 3 || parts[0].len() != 4 || parts[1].len() != 2 || parts[2].len() != 2 {
+        return Err("La fecha debe tener el formato AAAA-MM-DD.".into());
+    }
+    let year = parts[0].parse::<u32>().map_err(|_| "Año inválido.")?;
+    let month = parts[1].parse::<u32>().map_err(|_| "Mes inválido.")?;
+    let day = parts[2].parse::<u32>().map_err(|_| "Día inválido.")?;
+    if year == 0 || !(1..=12).contains(&month) {
+        return Err("La fecha no existe.".into());
+    }
+    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    let days = match month {
+        2 if leap => 29,
+        2 => 28,
+        4 | 6 | 9 | 11 => 30,
+        _ => 31,
+    };
+    if day == 0 || day > days {
+        return Err("La fecha no existe.".into());
+    }
+    Ok(format!("{day:02}{month:02}{year:04}"))
+}
+
+fn validate_name(name: &str) -> Option<String> {
+    if name.is_empty() || name.ends_with(' ') || name.ends_with('.') {
+        return Some("El nombre está vacío o termina en espacio o punto.".into());
+    }
+    if name
+        .chars()
+        .any(|character| character.is_control() || "<>:\"/\\|?*".contains(character))
+    {
+        return Some("El nombre contiene caracteres no permitidos por Windows.".into());
+    }
+    if name.encode_utf16().count() > 255 {
+        return Some("El nombre supera el límite de 255 caracteres.".into());
+    }
+    let base = name
+        .split('.')
+        .next()
+        .unwrap_or("")
+        .trim_end()
+        .to_ascii_uppercase();
+    if ["CON", "PRN", "AUX", "NUL"].contains(&base.as_str())
+        || (base.len() == 4
+            && (base.starts_with("COM") || base.starts_with("LPT"))
+            && matches!(base.as_bytes()[3], b'1'..=b'9'))
+    {
+        return Some("El nombre está reservado por Windows.".into());
+    }
+    None
+}
+
+fn output_directory(source: &Path, output_parent: &Path) -> Result<PathBuf, String> {
+    let source_name = source
+        .file_name()
+        .and_then(|part| part.to_str())
+        .unwrap_or("imagenes");
+    let base = format!("{source_name}_renombrados");
+    for index in 1..=9999 {
+        let name = if index == 1 {
+            base.clone()
+        } else {
+            format!("{base}-{index}")
+        };
+        let candidate = output_parent.join(name);
+        if !candidate.exists() {
+            return Ok(candidate);
+        }
+    }
+    Err("No se pudo encontrar un nombre libre para la carpeta de salida.".into())
+}
+
+fn build_plan(request: &BatchRequest) -> Result<PlanResponse, String> {
+    let source = canonical_directory(&request.source_dir)?;
+    let output_parent = canonical_directory(&request.output_parent)?;
+    let actual_files = list_images(&source, request.descending)?;
+    if actual_files != request.files {
+        return Err(
+            "La carpeta cambió desde que se cargó. Vuelve a cargar el lote antes de copiar.".into(),
+        );
+    }
+
+    let output_dir = output_directory(&source, &output_parent)?;
+    let mut errors = Vec::new();
+    if actual_files.is_empty() {
+        errors.push("La carpeta no contiene imágenes compatibles.".into());
+    }
+    let remainder = request
+        .template
+        .replace("{folio}", "")
+        .replace("{fecha}", "");
+    if request.template.matches("{folio}").count() != 1
+        || request.template.matches("{fecha}").count() != 1
+        || remainder
+            .chars()
+            .any(|character| character == '{' || character == '}')
+    {
+        errors.push(
+            "La plantilla debe contener una vez {folio} y una vez {fecha}, sin otras llaves."
+                .into(),
+        );
+    }
+    if request.start_folio == 0 {
+        errors.push("El folio inicial debe ser mayor que cero.".into());
+    }
+    let default_date = match formatted_date(&request.default_date) {
+        Ok(date) => date,
+        Err(error) => {
+            errors.push(format!("Fecha general: {error}"));
+            String::new()
+        }
+    };
+
+    let file_names: HashSet<&str> = actual_files.iter().map(|file| file.name.as_str()).collect();
+    let mut overrides = HashMap::new();
+    for override_row in &request.overrides {
+        if !file_names.contains(override_row.file_name.as_str()) {
+            errors.push(format!(
+                "La corrección de {} ya no pertenece al lote.",
+                override_row.file_name
+            ));
+        } else if overrides
+            .insert(override_row.file_name.as_str(), override_row)
+            .is_some()
+        {
+            errors.push(format!(
+                "Hay dos correcciones para {}.",
+                override_row.file_name
+            ));
+        }
+    }
+
+    let mut rows = Vec::with_capacity(actual_files.len());
+    let mut target_names = HashSet::new();
+    let mut next_folio = request.start_folio;
+    let mut previous_folio = None;
+    for file in &actual_files {
+        let override_row = overrides.get(file.name.as_str()).copied();
+        let folio = override_row.and_then(|row| row.folio).unwrap_or(next_folio);
+        let date_input = override_row.and_then(|row| row.date.as_deref());
+        let mut row_errors: Vec<String> = Vec::new();
+        if folio == 0 {
+            row_errors.push("El folio debe ser mayor que cero.".into());
+        }
+        if previous_folio.is_some_and(|previous| folio <= previous) {
+            row_errors.push("El folio debe ser mayor que el de la fila anterior.".into());
+        }
+        let date = match date_input {
+            Some(value) => match formatted_date(value) {
+                Ok(date) => date,
+                Err(_) => {
+                    row_errors.push("La fecha de esta fila no existe.".into());
+                    String::new()
+                }
+            },
+            None => default_date.clone(),
+        };
+        let extension = image_extension(&file.name).unwrap_or("");
+        let target_name = format!(
+            "{}.{}",
+            request
+                .template
+                .replace("{folio}", &folio.to_string())
+                .replace("{fecha}", &date),
+            extension
+        );
+        if let Some(error) = validate_name(&target_name) {
+            row_errors.push(error);
+        }
+        if !target_names.insert(target_name.to_lowercase()) {
+            row_errors.push("El nombre propuesto está repetido.".into());
+        }
+        let error = if row_errors.is_empty() {
+            None
+        } else {
+            Some(row_errors.join(" "))
+        };
+        rows.push(PlanRow {
+            source_name: file.name.clone(),
+            target_name,
+            folio,
+            date,
+            error,
+        });
+        previous_folio = Some(folio);
+        next_folio = match folio.checked_add(1) {
+            Some(value) => value,
+            None => {
+                errors.push("El folio supera el máximo permitido.".into());
+                folio
+            }
+        };
+    }
+    let can_copy = errors.is_empty() && rows.iter().all(|row| row.error.is_none());
+    Ok(PlanResponse {
+        rows,
+        output_dir: output_dir.to_string_lossy().into_owned(),
+        errors,
+        can_copy,
+    })
+}
+
+#[tauri::command]
+pub fn preview_batch(request: BatchRequest) -> Result<PlanResponse, String> {
+    build_plan(&request)
+}
+
+fn checked_image_path(source_dir: &str, file_name: &str) -> Result<PathBuf, String> {
+    if Path::new(file_name)
+        .file_name()
+        .and_then(|part| part.to_str())
+        != Some(file_name)
+        || image_extension(file_name).is_none()
+    {
+        return Err("El nombre del archivo no es válido.".into());
+    }
+    let source = canonical_directory(source_dir)?;
+    let path = source.join(file_name);
+    let resolved = fs::canonicalize(&path)
+        .map_err(|error| format!("No se puede abrir {file_name}: {error}"))?;
+    if resolved.parent() != Some(source.as_path()) || !resolved.is_file() {
+        return Err("El archivo ya no está dentro de la carpeta seleccionada.".into());
+    }
+    Ok(resolved)
+}
+
+#[tauri::command]
+pub fn read_image(source_dir: String, file_name: String) -> Result<Response, String> {
+    let path = checked_image_path(&source_dir, &file_name)?;
+    let data =
+        fs::read(path).map_err(|error| format!("No se puede mostrar {file_name}: {error}"))?;
+    Ok(Response::new(data))
+}
+
+fn current_entry(path: &Path, name: &str) -> Result<FileEntry, String> {
+    let metadata =
+        fs::metadata(path).map_err(|error| format!("No se puede leer {name}: {error}"))?;
+    Ok(FileEntry {
+        name: name.to_owned(),
+        size: metadata.len(),
+        modified_ms: modified_ms(&metadata),
+    })
+}
+
+fn staging_directory(parent: &Path) -> Result<PathBuf, String> {
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|error| error.to_string())?
+        .as_nanos();
+    for attempt in 0..100 {
+        let path = parent.join(format!(
+            ".renamer_tmp_{}_{}_{}",
+            std::process::id(),
+            now,
+            attempt
+        ));
+        match fs::create_dir(&path) {
+            Ok(()) => return Ok(path),
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(error) => return Err(format!("No se puede crear la carpeta temporal: {error}")),
+        }
+    }
+    Err("No se pudo crear una carpeta temporal libre.".into())
+}
+
+#[tauri::command]
+pub fn copy_batch(
+    request: BatchRequest,
+    expected_output_dir: String,
+    expected_targets: Vec<String>,
+) -> Result<CopyResult, String> {
+    let plan = build_plan(&request)?;
+    if !plan.can_copy {
+        return Err("Corrige los errores de la vista previa antes de copiar.".into());
+    }
+    if plan.output_dir != expected_output_dir
+        || plan
+            .rows
+            .iter()
+            .map(|row| &row.target_name)
+            .collect::<Vec<_>>()
+            != expected_targets.iter().collect::<Vec<_>>()
+    {
+        return Err("La propuesta cambió. Revisa nuevamente los nombres antes de copiar.".into());
+    }
+    let source = canonical_directory(&request.source_dir)?;
+    let output = PathBuf::from(&plan.output_dir);
+    let parent = canonical_directory(&request.output_parent)?;
+    if output.exists() {
+        return Err("La carpeta de salida ya existe. Actualiza la vista previa.".into());
+    }
+    let staging = staging_directory(&parent)?;
+    let operation = (|| -> Result<(), String> {
+        for (file, row) in request.files.iter().zip(&plan.rows) {
+            let path = checked_image_path(source.to_string_lossy().as_ref(), &file.name)?;
+            if current_entry(&path, &file.name)? != *file {
+                return Err(format!(
+                    "{} cambió mientras se preparaba la copia.",
+                    file.name
+                ));
+            }
+            let mut input = fs::File::open(&path)
+                .map_err(|error| format!("No se pudo abrir {}: {error}", file.name))?;
+            let mut output_file = fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(staging.join(&row.target_name))
+                .map_err(|error| format!("No se pudo crear {}: {error}", row.target_name))?;
+            io::copy(&mut input, &mut output_file)
+                .map_err(|error| format!("No se pudo copiar {}: {error}", file.name))?;
+            if current_entry(&path, &file.name)? != *file {
+                return Err(format!("{} cambió durante la copia.", file.name));
+            }
+        }
+        fs::rename(&staging, &output)
+            .map_err(|error| format!("No se pudo finalizar la carpeta de salida: {error}"))?;
+        Ok(())
+    })();
+    if let Err(error) = operation {
+        let cleanup = fs::remove_dir_all(&staging);
+        return match cleanup {
+            Ok(()) => Err(error),
+            Err(cleanup_error) => Err(format!(
+                "{error} También falló la limpieza de la carpeta temporal {}: {cleanup_error}",
+                staging.display()
+            )),
+        };
+    }
+    Ok(CopyResult {
+        output_dir: plan.output_dir,
+        count: plan.rows.len(),
+    })
+}
