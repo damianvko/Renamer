@@ -16,7 +16,7 @@ function stepsFor(hasFiles: boolean): GuideStep[] {
     { title: "Define el orden", description: "Elige si los archivos se numerarán por nombre en orden ascendente o descendente.", selector: ".order-field" },
     { title: "Prepara los nombres", description: "Ajusta la plantilla, el folio inicial y la fecha del lote. Usa {folio} y {fecha} una vez cada uno.", selector: ".naming-section" },
     { title: "Indica el destino", description: "Comprueba la ubicación y escribe el nombre de la carpeta nueva donde se guardarán las copias.", selector: ".output-section" },
-    { title: "Revisa el lote", description: hasFiles ? "Selecciona las imágenes que deseas copiar y revisa el nombre propuesto de cada una." : "Después de elegir una carpeta, aquí aparecerán las imágenes y sus nombres propuestos.", selector: hasFiles ? ".file-list" : ".empty-state" },
+    { title: "Revisa el lote", description: hasFiles ? "Selecciona las imágenes que deseas copiar y revisa el nombre propuesto de cada una." : "Después de elegir una carpeta, aquí aparecerán las imágenes y sus nombres propuestos.", selector: hasFiles ? ".file-list" : ".empty-state-card" },
     ...(hasFiles ? [{ title: "Corrige una imagen si hace falta", description: "Abre una imagen de la lista para revisar su vista previa. Puedes cambiar su folio o su fecha aquí.", selector: ".inspector" }] : []),
     { title: "Confirma la copia", description: "Cuando los nombres estén listos, continúa para comprobar el destino y confirmar la creación de las copias.", selector: ".review-footer" },
   ];

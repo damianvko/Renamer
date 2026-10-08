@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { ImageViewer, Thumbnail, ZoomableImageViewer } from "./ImagePreview";
 import { Guide } from "./Guide";
+import { Icon } from "./Icons";
 import type { BatchRequest, CopyResult, EditableOverride, PlanResponse, ScanResult } from "./types";
 import "./App.css";
 
@@ -278,9 +279,9 @@ function App() {
 
   return <div className="app-shell">
     <header className="topbar">
-      <div className="brand-mark">F<span>·</span></div>
-      <div className="brand-copy"><strong>Renombrador de folios</strong><span>Prepara, revisa y copia tus imágenes</span></div>
-      <button type="button" className="help-button" ref={helpButtonRef} onClick={() => setGuideOpen(true)} aria-label="Abrir guía paso a paso" title="Abrir guía paso a paso">?</button>
+      <div className="brand-mark" aria-hidden="true">F</div>
+      <div className="brand-copy"><strong>Renombrador de archivos</strong><span>Prepara, revisa y copia tus imágenes</span></div>
+      <button type="button" className="help-button" ref={helpButtonRef} onClick={() => setGuideOpen(true)} aria-label="Abrir guía paso a paso" title="Abrir guía paso a paso"><span aria-hidden="true">?</span>Ayuda</button>
     </header>
 
     <main className="workspace">
@@ -288,10 +289,10 @@ function App() {
         <aside className="settings-panel">
           <section className="panel-section source-section">
             <div className="section-heading"><span className="section-number">01</span><div><h2>Carpeta de origen</h2><p>Imágenes del lote actual</p></div></div>
-            <button type="button" className="primary-outline full-button" onClick={chooseSource} disabled={busy}>Elegir carpeta <span>↗</span></button>
+            <button type="button" className="primary-outline full-button" onClick={chooseSource} disabled={busy}><span className="button-label"><Icon name="folder" />Elegir carpeta</span><Icon name="chevronRight" className="button-chevron" /></button>
             {scan && <div className="path-card" title={readablePath(scan.sourceDir)}><span>ORIGEN</span><strong>{readablePath(scan.sourceDir)}</strong></div>}
-            <div className="field-row compact-row order-field"><label htmlFor="order">Orden de archivos</label><select id="order" value={descending ? "desc" : "asc"} onChange={(event) => changeOrder(event.target.value === "desc")} disabled={busy}><option value="asc">Nombre · ascendente</option><option value="desc">Nombre · descendente</option></select></div>
-            <div className="microcopy">Orden natural: {descending ? "“Imagen 10” aparece antes de “Imagen 2”." : "“Imagen 2” aparece antes de “Imagen 10”."}</div>
+            <div className="field-row compact-row order-field"><label htmlFor="order">Orden de archivos</label><div className="select-shell"><Icon name="sort" /><select id="order" value={descending ? "desc" : "asc"} onChange={(event) => changeOrder(event.target.value === "desc")} disabled={busy}><option value="asc">Nombre · ascendente</option><option value="desc">Nombre · descendente</option></select><Icon name="chevronDown" /></div></div>
+            <div className="microcopy"><Icon name="info" /> <span>Orden natural: {descending ? "“Imagen 10” aparece antes de “Imagen 2”." : "“Imagen 2” aparece antes de “Imagen 10”."}</span></div>
             {scan && <button type="button" className="text-button" onClick={refreshFiles} disabled={busy}>↻ Actualizar carpeta</button>}
           </section>
 
@@ -299,13 +300,14 @@ function App() {
             <div className="section-heading"><span className="section-number">02</span><div><h2>Regla del nombre</h2><p>Se aplica en el orden elegido</p></div></div>
             <div className="field-row"><label htmlFor="template">Plantilla</label><input id="template" value={template} onChange={(event) => setTemplate(event.target.value)} spellCheck={false} disabled={busy} /></div>
             <div className="token-help">Usa <code>{"{folio}"}</code> y <code>{"{fecha}"}</code> una vez cada uno.</div>
-            <div className="fields-two"><div className="field-row"><label htmlFor="start-folio">Folio inicial</label><input id="start-folio" type="number" min="1" step="1" value={startFolio} onChange={(event) => setStartFolio(event.target.value)} disabled={busy} /></div><div className="field-row"><label htmlFor="default-date">Fecha del lote</label><input id="default-date" type="date" value={defaultDate} onChange={(event) => setDefaultDate(event.target.value)} disabled={busy} /></div></div>
-            <div className="microcopy">La fecha se escribe como día, mes y año: 02102026.</div>
+            <div className="fields-two"><div className="field-row"><label htmlFor="start-folio">Folio inicial</label><div className="input-shell"><span className="input-prefix">#</span><input id="start-folio" type="number" min="1" step="1" value={startFolio} onChange={(event) => setStartFolio(event.target.value)} disabled={busy} /></div></div><div className="field-row"><label htmlFor="default-date">Fecha del lote</label><div className="input-shell date-shell"><Icon name="calendar" /><input id="default-date" type="date" value={defaultDate} onChange={(event) => setDefaultDate(event.target.value)} disabled={busy} /></div></div></div>
+            <div className="microcopy"><Icon name="info" /> <span>La fecha se escribe como día, mes y año: 02102026.</span></div>
           </section>
 
           <section className="panel-section output-section">
             <div className="section-heading"><span className="section-number">03</span><div><h2>Carpeta de salida</h2><p>Se creará una carpeta nueva</p></div></div>
-            <div className="field-row"><label htmlFor="output-parent">Ubicación</label><div className="picker-row"><input id="output-parent" value={readablePath(outputParent)} placeholder="Elige primero el origen" readOnly title={readablePath(outputParent)} /><button type="button" onClick={chooseOutputParent} disabled={!scan || busy} aria-label="Cambiar ubicación de salida">…</button></div></div>
+            <div className="field-row"><span className="field-label">Ubicación</span><button type="button" className="primary-outline full-button" onClick={chooseOutputParent} disabled={!scan || busy} aria-label="Elegir carpeta de salida"><span className="button-label"><Icon name="folder" />Elegir carpeta</span><Icon name="chevronRight" className="button-chevron" /></button></div>
+            {outputParent && <div className="path-card" title={readablePath(outputParent)}><span>DESTINO</span><strong>{readablePath(outputParent)}</strong></div>}
             <div className="field-row output-name-row"><label htmlFor="output-name">Nombre de la carpeta</label><input id="output-name" value={outputName} onChange={(event) => setOutputName(event.target.value)} disabled={!scan || busy} spellCheck={false} /></div>
             {plan && <div className="destination-note" title={readablePath(plan.outputDir)}>Se creará: <strong>{readablePath(plan.outputDir)}</strong></div>}
           </section>
@@ -317,7 +319,7 @@ function App() {
           {previewError && <div className="alert alert-error" role="alert">{previewError}</div>}
           {plan?.errors.map((error) => <div className="alert alert-error" role="alert" key={error}>{error}</div>)}
 
-          {!scan ? <div className="empty-state"><div className="empty-icon">▧</div><h3>Todo empieza con una carpeta</h3><p>Elige dónde están las imágenes. Podrás revisar cada nombre antes de crear las copias.</p><button type="button" className="primary-button" onClick={chooseSource}>Seleccionar imágenes</button></div> : scan.files.length === 0 ? <div className="empty-state"><div className="empty-icon">○</div><h3>No encontramos imágenes compatibles</h3><p>Esta carpeta no contiene JPG, JPEG, PNG o WebP directamente en ella.</p></div> :
+          {!scan ? <div className="empty-state"><div className="empty-state-card"><div className="empty-icon"><Icon name="image" /></div><h3>Todo empieza con una carpeta</h3><p>Elige dónde están las imágenes. Podrás revisar cada nombre antes de crear las copias.</p><button type="button" className="primary-button" onClick={chooseSource}><Icon name="folder" />Seleccionar imágenes</button></div></div> : scan.files.length === 0 ? <div className="empty-state"><div className="empty-state-card"><div className="empty-icon"><Icon name="image" /></div><h3>No encontramos imágenes compatibles</h3><p>Esta carpeta no contiene JPG, JPEG, PNG o WebP directamente en ella.</p><button type="button" className="primary-button" onClick={chooseSource}><Icon name="folder" />Elegir otra carpeta</button></div></div> :
             <div className="review-body">
               <div className="file-list" ref={fileListRef} aria-label="Archivos del lote" tabIndex={0} onKeyDown={(event) => {
                 if ((event.key !== "ArrowDown" && event.key !== "ArrowUp") || !scan.files.length) return;
@@ -342,7 +344,7 @@ function App() {
                 <div className="fields-two correction-fields"><div className="field-row"><label htmlFor="row-folio">Folio</label><input id="row-folio" type="number" min="1" step="1" value={selectedOverride.folio ?? (selectedRow ? String(selectedRow.folio) : "")} onChange={(event) => updateOverride(selectedName, "folio", event.target.value)} disabled={busy || !selectedRow} />{selectedOverride.folio !== undefined && <button type="button" className="reset-link" onClick={() => updateOverride(selectedName, "folio")}>Usar secuencia</button>}</div><div className="field-row"><label htmlFor="row-date">Fecha</label><input id="row-date" type="date" value={selectedOverride.date ?? defaultDate} onChange={(event) => updateOverride(selectedName, "date", event.target.value)} disabled={busy || !selectedRow} />{selectedOverride.date !== undefined && <button type="button" className="reset-link" onClick={() => updateOverride(selectedName, "date")}>Usar fecha del lote</button>}</div></div>
               </div>
             </div>}
-          <div className="review-footer"><div><strong>{completed ? "Lote copiado" : plan?.canCopy ? `${plan.rows.length} nombres listos` : "Revisa la vista previa"}</strong><span>Los archivos originales se conservarán.</span></div><button type="button" className="primary-button" disabled={!plan?.canCopy || planning || busy || !selectedName || Boolean(completed)} onClick={() => setConfirmOpen(true)}>{busy ? "Copiando…" : "Continuar a copia"} <span>→</span></button></div>
+          <div className="review-footer"><div><strong>{completed ? "Lote copiado" : plan?.canCopy ? `${plan.rows.length} nombres listos` : "Revisa la vista previa"}</strong><span>Los archivos originales se conservarán.</span></div><button type="button" className="primary-button" disabled={!plan?.canCopy || planning || busy || !selectedName || Boolean(completed)} onClick={() => setConfirmOpen(true)}>{busy ? "Copiando…" : "Continuar a copia"}<Icon name="arrowRight" /></button></div>
         </section>
       </div>
     </main>

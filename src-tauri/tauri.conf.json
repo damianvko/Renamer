@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Renombrador de folios",
+  "productName": "Renamer",
   "version": "0.1.0",
   "identifier": "com.damianaceves.renamer",
   "build": {
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "Renombrador de folios",
+        "title": "Renamer",
         "width": 1280,
         "height": 840,
         "minWidth": 980,
