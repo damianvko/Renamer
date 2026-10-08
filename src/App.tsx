@@ -190,12 +190,11 @@ function App() {
     <header className="topbar">
       <div className="brand-mark">F<span>·</span></div>
       <div className="brand-copy"><strong>Renombrador de folios</strong><span>Prepara, revisa y copia tus imágenes</span></div>
-      <div className="topbar-status"><span className="status-dot" /> Trabajo local</div>
     </header>
 
     <main className="workspace">
       <section className="intro">
-        <div><div className="eyebrow">LOTE DE IMÁGENES</div><h1>Un nombre correcto para cada imagen.</h1><p>Configura la secuencia una vez, revisa las excepciones y conserva intactos los originales.</p></div>
+        <div><div className="eyebrow">LOTE DE IMÁGENES</div><h1>Configura la secuencia una vez, revisa las excepciones y conserva intactos los originales.</h1></div>
         <div className="step-line"><span>01 Seleccionar</span><span>02 Revisar</span><span>03 Copiar</span></div>
       </section>
 
