@@ -45,4 +45,6 @@ Una fase principal se marca al comprobar su funcionamiento en la aplicación. La
 
 Interfaz React y TypeScript; operaciones de archivos en comandos Rust de Tauri. El selector de carpetas usa `@tauri-apps/plugin-dialog`. Los comandos principales son `scan_folder`, `preview_batch`, `read_image` y `copy_batch`.
 
+El icono maestro con fondo transparente está en `src-tauri/icons/icon-source.png`. Los tamaños de escritorio, instalador y plataformas móviles se generaron con `tauri icon`; la cabecera y los favicons usan copias en `public/`.
+
 Por instrucción del proyecto no se ejecutan compilaciones. Las revisiones locales se limitan a sintaxis y análisis estático; la validación funcional en la aplicación queda pendiente.

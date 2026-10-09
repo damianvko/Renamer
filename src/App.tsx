@@ -279,7 +279,7 @@ function App() {
 
   return <div className="app-shell">
     <header className="topbar">
-      <div className="brand-mark" aria-hidden="true">F</div>
+      <img className="brand-mark" src="/app-icon.png" alt="" aria-hidden="true" />
       <div className="brand-copy"><strong>Renombrador de archivos</strong><span>Prepara, revisa y copia tus imágenes</span></div>
       <button type="button" className="help-button" ref={helpButtonRef} onClick={() => setGuideOpen(true)} aria-label="Abrir guía paso a paso" title="Abrir guía paso a paso"><span aria-hidden="true">?</span>Ayuda</button>
     </header>
