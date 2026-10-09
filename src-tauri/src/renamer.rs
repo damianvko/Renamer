@@ -6,6 +6,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::ipc::Response;
+use tauri::{AppHandle, Emitter};
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -70,6 +71,14 @@ pub struct PlanResponse {
 pub struct CopyResult {
     output_dir: String,
     count: usize,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CopyProgress {
+    operation_id: String,
+    completed: usize,
+    total: usize,
 }
 
 fn canonical_directory(path: &str) -> Result<PathBuf, String> {
@@ -485,9 +494,11 @@ fn staging_directory(parent: &Path) -> Result<PathBuf, String> {
 
 #[tauri::command]
 pub fn copy_batch(
+    app: AppHandle,
     request: BatchRequest,
     expected_output_dir: String,
     expected_targets: Vec<String>,
+    operation_id: String,
 ) -> Result<CopyResult, String> {
     let plan = build_plan(&request)?;
     if !plan.can_copy {
@@ -511,7 +522,7 @@ pub fn copy_batch(
     }
     let staging = staging_directory(&parent)?;
     let operation = (|| -> Result<(), String> {
-        for (file, row) in request.files.iter().zip(&plan.rows) {
+        for (index, (file, row)) in request.files.iter().zip(&plan.rows).enumerate() {
             let path = checked_image_path(source.to_string_lossy().as_ref(), &file.name)?;
             if current_entry(&path, &file.name)? != *file {
                 return Err(format!(
@@ -531,6 +542,14 @@ pub fn copy_batch(
             if current_entry(&path, &file.name)? != *file {
                 return Err(format!("{} cambió durante la copia.", file.name));
             }
+            let _ = app.emit(
+                "copy-progress",
+                CopyProgress {
+                    operation_id: operation_id.clone(),
+                    completed: index + 1,
+                    total: plan.rows.len(),
+                },
+            );
         }
         fs::rename(&staging, &output)
             .map_err(|error| format!("No se pudo finalizar la carpeta de salida: {error}"))?;

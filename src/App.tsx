@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import { ImageViewer, Thumbnail, ZoomableImageViewer } from "./ImagePreview";
 import { Guide } from "./Guide";
@@ -9,6 +10,7 @@ import "./App.css";
 
 const initialTemplate = "FOL {folio} {fecha} LIM ADICIONAL";
 const FILE_PAGE_SIZE = 30;
+type CopyProgress = { operationId: string; completed: number; total: number };
 
 function localToday() {
   const today = new Date();
@@ -43,6 +45,9 @@ function App() {
   const [previewError, setPreviewError] = useState("");
   const [actionError, setActionError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [scanning, setScanning] = useState(false);
+  const [scanRevision, setScanRevision] = useState(0);
+  const [copyProgress, setCopyProgress] = useState<CopyProgress | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [zoomOpen, setZoomOpen] = useState(false);
   const [completed, setCompleted] = useState<CopyResult | null>(null);
@@ -187,9 +192,12 @@ function App() {
       const chosen = await open({ directory: true, multiple: false, title: "Seleccionar carpeta de imágenes" });
       if (typeof chosen !== "string") return;
       setBusy(true);
+      setScanning(true);
       setActionError("");
       const result = await invoke<ScanResult>("scan_folder", { sourceDir: chosen, descending });
       setScan(result);
+      setScanRevision((current) => current + 1);
+      setCopyProgress(null);
       setVisibleCount(FILE_PAGE_SIZE);
       setOutputParent(result.suggestedOutputParent);
       setOutputName(result.suggestedOutputName);
@@ -202,6 +210,7 @@ function App() {
       setActionError(errorText(error));
     } finally {
       setBusy(false);
+      setScanning(false);
     }
   }
 
@@ -212,10 +221,13 @@ function App() {
     }
     try {
       setBusy(true);
+      setScanning(true);
       setActionError("");
       const result = await invoke<ScanResult>("scan_folder", { sourceDir: scan.sourceDir, descending: value });
       setDescending(value);
       setScan(result);
+      setScanRevision((current) => current + 1);
+      setCopyProgress(null);
       setVisibleCount(FILE_PAGE_SIZE);
       setCheckedNames((current) => new Set(result.files.filter((file) => current.has(file.name)).map((file) => file.name)));
       if (!result.files.some((file) => file.name === selectedName)) setSelectedName(result.files[0]?.name ?? "");
@@ -223,6 +235,7 @@ function App() {
       setActionError(errorText(error));
     } finally {
       setBusy(false);
+      setScanning(false);
     }
   }
 
@@ -230,9 +243,12 @@ function App() {
     if (!scan) return;
     try {
       setBusy(true);
+      setScanning(true);
       setActionError("");
       const result = await invoke<ScanResult>("scan_folder", { sourceDir: scan.sourceDir, descending });
       setScan(result);
+      setScanRevision((current) => current + 1);
+      setCopyProgress(null);
       setVisibleCount(FILE_PAGE_SIZE);
       setCheckedNames((current) => new Set(result.files.filter((file) => current.has(file.name) || !scan.files.some((previous) => previous.name === file.name)).map((file) => file.name)));
       setGeneratedNames((current) => new Set(result.files.filter((file) => current.has(file.name) && scan.files.some((previous) => previous.name === file.name && previous.size === file.size && previous.modifiedMs === file.modifiedMs)).map((file) => file.name)));
@@ -244,6 +260,7 @@ function App() {
       setActionError(errorText(error));
     } finally {
       setBusy(false);
+      setScanning(false);
     }
   }
 
@@ -261,18 +278,27 @@ function App() {
     setConfirmOpen(false);
     setBusy(true);
     setActionError("");
+    const operationId = crypto.randomUUID();
+    setCopyProgress({ operationId, completed: 0, total: request.files.length });
+    let unlisten: (() => void) | undefined;
     try {
+      unlisten = await listen<CopyProgress>("copy-progress", ({ payload }) => {
+        if (payload.operationId === operationId) setCopyProgress(payload);
+      });
       const result = await invoke<CopyResult>("copy_batch", {
         request,
         expectedOutputDir: plan.outputDir,
         expectedTargets: plan.rows.map((row) => row.targetName),
+        operationId,
       });
+      setCopyProgress({ operationId, completed: result.count, total: result.count });
       setCompleted(result);
       setCopyNotice(result);
       setGeneratedNames((current) => new Set([...current, ...request.files.map((file) => file.name)]));
     } catch (error) {
       setActionError(errorText(error));
     } finally {
+      unlisten?.();
       setBusy(false);
     }
   }
@@ -314,13 +340,14 @@ function App() {
         </aside>
 
         <section className="review-panel">
-          <div className="review-header"><div><div className="eyebrow">VISTA PREVIA</div><h2>Revisar nombres</h2><p>{scan ? `${checkedNames.size} de ${scan.files.length} imágenes seleccionadas para copiar` : "Selecciona una carpeta para empezar"}</p></div>{scan && <div className={issues ? "count-badge count-badge-error" : "count-badge"}>{planning ? "Calculando…" : issues ? `${issues} por revisar` : "Listo para revisar"}</div>}</div>
+          <div className="review-header"><div><div className="eyebrow">VISTA PREVIA</div><h2>Revisar nombres</h2><p>{scan ? `${checkedNames.size} de ${scan.files.length} imágenes seleccionadas para copiar` : "Selecciona una carpeta para empezar"}</p></div>{scanning ? <div className="count-badge scanning-badge"><span className="loading-spinner" aria-hidden="true" />Cargando archivos…</div> : scan && <div className={issues ? "count-badge count-badge-error" : "count-badge"}>{planning ? "Calculando…" : issues ? `${issues} por revisar` : "Listo para revisar"}</div>}</div>
           {actionError && <div className="alert alert-error" role="alert">{actionError}</div>}
           {previewError && <div className="alert alert-error" role="alert">{previewError}</div>}
           {plan?.errors.map((error) => <div className="alert alert-error" role="alert" key={error}>{error}</div>)}
 
-          {!scan ? <div className="empty-state"><div className="empty-state-card"><div className="empty-icon"><Icon name="image" /></div><h3>Todo empieza con una carpeta</h3><p>Elige dónde están las imágenes. Podrás revisar cada nombre antes de crear las copias.</p><button type="button" className="primary-button" onClick={chooseSource}><Icon name="folder" />Seleccionar imágenes</button></div></div> : scan.files.length === 0 ? <div className="empty-state"><div className="empty-state-card"><div className="empty-icon"><Icon name="image" /></div><h3>No encontramos imágenes compatibles</h3><p>Esta carpeta no contiene JPG, JPEG, PNG o WebP directamente en ella.</p><button type="button" className="primary-button" onClick={chooseSource}><Icon name="folder" />Elegir otra carpeta</button></div></div> :
-            <div className="review-body">
+          {!scan ? <div className="empty-state">{scanning ? <div className="scan-state" role="status"><span className="scan-orbit" aria-hidden="true"><Icon name="folder" /></span><h3>Preparando imágenes</h3><p>Estamos leyendo los archivos de la carpeta.</p></div> : <div className="empty-state-card"><div className="empty-icon"><Icon name="image" /></div><h3>Todo empieza con una carpeta</h3><p>Elige dónde están las imágenes. Podrás revisar cada nombre antes de crear las copias.</p><button type="button" className="primary-button" onClick={chooseSource}><Icon name="folder" />Seleccionar imágenes</button></div>}</div> : scan.files.length === 0 ? <div className="empty-state" key={scanRevision}><div className="empty-state-card"><div className="empty-icon"><Icon name="image" /></div><h3>No encontramos imágenes compatibles</h3><p>Esta carpeta no contiene JPG, JPEG, PNG o WebP directamente en ella.</p><button type="button" className="primary-button" onClick={chooseSource}><Icon name="folder" />Elegir otra carpeta</button></div></div> :
+            <div className={`review-body${scanning ? " is-scanning" : ""}`} key={scanRevision}>
+              {scanning && <div className="scan-overlay" aria-hidden="true"><span className="loading-spinner" /></div>}
               <div className="file-list" ref={fileListRef} aria-label="Archivos del lote" tabIndex={0} onKeyDown={(event) => {
                 if ((event.key !== "ArrowDown" && event.key !== "ArrowUp") || !scan.files.length) return;
                 event.preventDefault();
@@ -344,7 +371,8 @@ function App() {
                 <div className="fields-two correction-fields"><div className="field-row"><label htmlFor="row-folio">Folio</label><input id="row-folio" type="number" min="1" step="1" value={selectedOverride.folio ?? (selectedRow ? String(selectedRow.folio) : "")} onChange={(event) => updateOverride(selectedName, "folio", event.target.value)} disabled={busy || !selectedRow} />{selectedOverride.folio !== undefined && <button type="button" className="reset-link" onClick={() => updateOverride(selectedName, "folio")}>Usar secuencia</button>}</div><div className="field-row"><label htmlFor="row-date">Fecha</label><input id="row-date" type="date" value={selectedOverride.date ?? defaultDate} onChange={(event) => updateOverride(selectedName, "date", event.target.value)} disabled={busy || !selectedRow} />{selectedOverride.date !== undefined && <button type="button" className="reset-link" onClick={() => updateOverride(selectedName, "date")}>Usar fecha del lote</button>}</div></div>
               </div>
             </div>}
-          <div className="review-footer"><div><strong>{completed ? "Lote copiado" : plan?.canCopy ? `${plan.rows.length} nombres listos` : "Revisa la vista previa"}</strong><span>Los archivos originales se conservarán.</span></div><button type="button" className="primary-button" disabled={!plan?.canCopy || planning || busy || !selectedName || Boolean(completed)} onClick={() => setConfirmOpen(true)}>{busy ? "Copiando…" : "Continuar a copia"}<Icon name="arrowRight" /></button></div>
+          {copyProgress && <div className="copy-progress" role="status" aria-live="polite"><div className="copy-progress-heading"><strong>{completed ? "Copia completada" : actionError ? "Copia interrumpida" : copyProgress.completed === copyProgress.total ? "Finalizando carpeta…" : "Copiando imágenes…"}</strong><span>{copyProgress.completed} de {copyProgress.total} archivos</span></div><div className="copy-progress-track" role="progressbar" aria-label="Progreso de copia de archivos" aria-valuemin={0} aria-valuemax={copyProgress.total} aria-valuenow={copyProgress.completed}><div className="copy-progress-fill" style={{ width: `${copyProgress.total ? copyProgress.completed / copyProgress.total * 100 : 0}%` }} /></div></div>}
+          <div className="review-footer"><div><strong>{completed ? "Lote copiado" : plan?.canCopy ? `${plan.rows.length} nombres listos` : "Revisa la vista previa"}</strong><span>Los archivos originales se conservarán.</span></div><button type="button" className="primary-button" disabled={!plan?.canCopy || planning || busy || !selectedName || Boolean(completed)} onClick={() => setConfirmOpen(true)}>{busy && !scanning ? "Copiando…" : "Continuar a copia"}<Icon name="arrowRight" /></button></div>
         </section>
       </div>
     </main>
