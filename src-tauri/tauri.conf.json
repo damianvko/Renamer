@@ -15,6 +15,7 @@
         "title": "Renamer",
         "width": 1280,
         "height": 840,
+        "maximized": true,
         "minWidth": 980,
         "minHeight": 680
       }

@@ -4,6 +4,13 @@ mod renamer;
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .setup(|app| {
+            #[cfg(desktop)]
+            app.handle()
+                .plugin(tauri_plugin_window_state::Builder::default().build())?;
+
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             renamer::scan_folder,
             renamer::preview_batch,

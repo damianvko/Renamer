@@ -112,6 +112,10 @@ html::-webkit-scrollbar-thumb, .file-list::-webkit-scrollbar-thumb, .zoom-viewpo
 .select-all-button { display: flex; align-items: center; justify-content: center; gap: 7px; width: 100%; margin-top: 10px; padding: 9px 10px; border: 1px solid var(--accent-deep); border-radius: 7px; color: white; background: var(--accent-deep); font-size: 12px; font-weight: 750; letter-spacing: 0; }
 .select-all-button span { font-size: 17px; line-height: .75; }
 .select-all-button:hover:not(:disabled) { background: var(--accent-hover); }
+.file-pagination { display: flex; align-items: center; justify-content: space-between; gap: 5px; margin-top: 9px; color: var(--muted); font-size: 10px; font-weight: 700; letter-spacing: 0; }
+.page-button { min-height: 30px; padding: 0 8px; border: 1px solid var(--line-blue); border-radius: 6px; color: var(--accent-deep); background: var(--surface-blue); font-size: 10px; font-weight: 750; }
+.page-button:hover:not(:disabled) { border-color: var(--accent-pale); background: var(--surface-blue-strong); }
+.page-button:disabled { color: var(--muted); opacity: .55; }
 .file-row { display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0; padding: 10px 13px; border-left: 3px solid transparent; border-bottom: 1px solid var(--line); background: var(--surface); text-align: left; }
 .file-row:hover { background: var(--surface-warm); }
 .file-row.active { border-left-color: var(--accent); background: var(--surface-blue-strong); }
@@ -127,7 +131,6 @@ html::-webkit-scrollbar-thumb, .file-list::-webkit-scrollbar-thumb, .zoom-viewpo
 .file-row-copy small { margin-top: 4px; color: var(--muted); font-size: 11px; }
 .row-state { color: var(--accent); font-size: 20px; }
 .file-row.invalid .row-state { color: var(--error); font-size: 13px; font-weight: 800; }
-.list-load-more { padding: 12px 14px; color: var(--muted); background: var(--surface-warm); font-size: 11px; line-height: 1.4; text-align: center; }
 .inspector { min-width: 0; padding: 16px 20px; }
 .inspector-top { display: flex; justify-content: space-between; align-items: start; gap: 8px; }
 .inspector-kicker { color: var(--muted); font-size: 10px; font-weight: 800; letter-spacing: .13em; }

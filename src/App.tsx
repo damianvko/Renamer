@@ -37,7 +37,7 @@ function App() {
   const [outputName, setOutputName] = useState("");
   const [overrides, setOverrides] = useState<Record<string, EditableOverride>>({});
   const [selectedName, setSelectedName] = useState("");
-  const [visibleCount, setVisibleCount] = useState(FILE_PAGE_SIZE);
+  const [filePage, setFilePage] = useState(0);
   const [checkedNames, setCheckedNames] = useState<Set<string>>(new Set());
   const [generatedNames, setGeneratedNames] = useState<Set<string>>(new Set());
   const [plan, setPlan] = useState<PlanResponse | null>(null);
@@ -55,7 +55,6 @@ function App() {
   const [guideOpen, setGuideOpen] = useState(false);
   const helpButtonRef = useRef<HTMLButtonElement>(null);
   const fileListRef = useRef<HTMLDivElement>(null);
-  const loadMoreRef = useRef<HTMLDivElement>(null);
 
   const request = useMemo<BatchRequest | null>(() => {
     if (!scan || !outputParent) return null;
@@ -107,27 +106,17 @@ function App() {
   const selectedRow = plan?.rows.find((row) => row.sourceName === selectedName);
   const rowsByName = useMemo(() => new Map(plan?.rows.map((row) => [row.sourceName, row] as const)), [plan]);
   const selectedIndex = scan?.files.findIndex((file) => file.name === selectedName) ?? -1;
+  const pageCount = scan ? Math.ceil(scan.files.length / FILE_PAGE_SIZE) : 0;
+  const pageStart = filePage * FILE_PAGE_SIZE;
+  const pageEnd = Math.min(pageStart + FILE_PAGE_SIZE, scan?.files.length ?? 0);
   const selectedOverride = overrides[selectedName] ?? {};
   const issues = (plan?.errors.length ?? 0) + (plan?.rows.filter((row) => row.error).length ?? 0);
 
   useEffect(() => {
-    if (selectedIndex >= visibleCount) {
-      setVisibleCount(Math.ceil((selectedIndex + 1) / FILE_PAGE_SIZE) * FILE_PAGE_SIZE);
+    if (selectedIndex >= 0 && Math.floor(selectedIndex / FILE_PAGE_SIZE) !== filePage) {
+      setFilePage(Math.floor(selectedIndex / FILE_PAGE_SIZE));
     }
-  }, [selectedIndex, visibleCount]);
-
-  useEffect(() => {
-    const list = fileListRef.current;
-    const sentinel = loadMoreRef.current;
-    if (!list || !sentinel || !scan || visibleCount >= scan.files.length) return;
-    const observer = new IntersectionObserver(([entry]) => {
-      if (entry.isIntersecting) {
-        setVisibleCount((current) => Math.min(current + FILE_PAGE_SIZE, scan.files.length));
-      }
-    }, { root: list, rootMargin: "0px 0px 160px 0px" });
-    observer.observe(sentinel);
-    return () => observer.disconnect();
-  }, [scan, visibleCount]);
+  }, [selectedIndex, filePage]);
 
   useEffect(() => {
     if (!copyNotice) return;
@@ -157,7 +146,7 @@ function App() {
     if (list && document.activeElement && list.contains(document.activeElement)) {
       activeOption?.focus({ preventScroll: true });
     }
-  }, [selectedName, visibleCount]);
+  }, [selectedName, filePage]);
 
   function updateOverride(fileName: string, field: keyof EditableOverride, value?: string) {
     setOverrides((current) => {
@@ -187,6 +176,13 @@ function App() {
       : new Set(scan.files.map((file) => file.name)));
   }
 
+  function changeFilePage(nextPage: number) {
+    if (!scan) return;
+    const boundedPage = Math.max(0, Math.min(nextPage, pageCount - 1));
+    setFilePage(boundedPage);
+    setSelectedName(scan.files[boundedPage * FILE_PAGE_SIZE]?.name ?? "");
+  }
+
   async function chooseSource() {
     try {
       const chosen = await open({ directory: true, multiple: false, title: "Seleccionar carpeta de imágenes" });
@@ -198,7 +194,7 @@ function App() {
       setScan(result);
       setScanRevision((current) => current + 1);
       setCopyProgress(null);
-      setVisibleCount(FILE_PAGE_SIZE);
+      setFilePage(0);
       setOutputParent(result.suggestedOutputParent);
       setOutputName(result.suggestedOutputName);
       setSelectedName(result.files[0]?.name ?? "");
@@ -228,7 +224,7 @@ function App() {
       setScan(result);
       setScanRevision((current) => current + 1);
       setCopyProgress(null);
-      setVisibleCount(FILE_PAGE_SIZE);
+      setFilePage(0);
       setCheckedNames((current) => new Set(result.files.filter((file) => current.has(file.name)).map((file) => file.name)));
       if (!result.files.some((file) => file.name === selectedName)) setSelectedName(result.files[0]?.name ?? "");
     } catch (error) {
@@ -249,7 +245,7 @@ function App() {
       setScan(result);
       setScanRevision((current) => current + 1);
       setCopyProgress(null);
-      setVisibleCount(FILE_PAGE_SIZE);
+      setFilePage(0);
       setCheckedNames((current) => new Set(result.files.filter((file) => current.has(file.name) || !scan.files.some((previous) => previous.name === file.name)).map((file) => file.name)));
       setGeneratedNames((current) => new Set(result.files.filter((file) => current.has(file.name) && scan.files.some((previous) => previous.name === file.name && previous.size === file.size && previous.modifiedMs === file.modifiedMs)).map((file) => file.name)));
       setOverrides((current) => Object.fromEntries(
@@ -356,13 +352,13 @@ function App() {
                   ? Math.min(scan.files.length - 1, currentIndex + 1)
                   : Math.max(0, currentIndex - 1);
                 setSelectedName(scan.files[nextIndex].name);
-              }}><div className="list-label"><div className="list-label-heading"><span>ARCHIVOS</span><span>{scan.files.length}</span></div><button type="button" className="select-all-button" onClick={toggleAllChecked} disabled={busy} aria-pressed={checkedNames.size === scan.files.length}><span aria-hidden="true">{checkedNames.size === scan.files.length ? "−" : "✓"}</span>{checkedNames.size === scan.files.length ? "Deseleccionar todas" : "Seleccionar todas"}</button></div>{scan.files.slice(0, visibleCount).map((file) => {
+              }}><div className="list-label"><div className="list-label-heading"><span>ARCHIVOS</span><span>{pageStart + 1}–{pageEnd} DE {scan.files.length}</span></div><button type="button" className="select-all-button" onClick={toggleAllChecked} disabled={busy} aria-pressed={checkedNames.size === scan.files.length}><span aria-hidden="true">{checkedNames.size === scan.files.length ? "−" : "✓"}</span>{checkedNames.size === scan.files.length ? "Deseleccionar todas" : "Seleccionar todas"}</button>{pageCount > 1 && <nav className="file-pagination" aria-label="Paginación de imágenes"><button type="button" className="page-button" onClick={() => changeFilePage(filePage - 1)} disabled={filePage === 0 || busy}>Anterior</button><span aria-live="polite">Página {filePage + 1} de {pageCount}</span><button type="button" className="page-button" onClick={() => changeFilePage(filePage + 1)} disabled={filePage >= pageCount - 1 || busy}>Siguiente</button></nav>}</div>{scan.files.slice(pageStart, pageEnd).map((file) => {
                 const row = rowsByName.get(file.name);
                 const active = file.name === selectedName;
                 const checked = checkedNames.has(file.name);
                 const generated = generatedNames.has(file.name);
                 return <div className={`file-row${active ? " active" : ""}${row?.error ? " invalid" : ""}${checked ? "" : " excluded"}`} key={file.name}><input type="checkbox" checked={checked} onChange={() => toggleChecked(file.name)} disabled={busy} aria-label={`Copiar ${file.name}`} title={checked ? "Quitar de la copia" : "Incluir en la copia"} /><button type="button" className="file-row-main" aria-current={active ? "true" : undefined} onClick={() => setSelectedName(file.name)}><Thumbnail sourceDir={scan.sourceDir} fileName={file.name} /><span className="file-row-copy"><strong title={file.name}>{file.name}</strong><small title={row?.targetName ?? ""}>{checked ? row?.targetName ?? "Calculando nombre…" : "No se copiará"}</small></span></button>{generated && <span className="generated-badge" title="Copia generada" aria-label="Copia generada">✓</span>}<span className="row-state">{row?.error ? "!" : active ? "›" : ""}</span></div>;
-              })}{visibleCount < scan.files.length && <div className="list-load-more" ref={loadMoreRef} role="status">Mostrando {visibleCount} de {scan.files.length} imágenes · Cargando más al desplazarte…</div>}</div>
+              })}</div>
               <div className="inspector">
                 <div className="inspector-top"><div><span className="inspector-kicker">IMAGEN {selectedIndex + 1} DE {scan.files.length}</span><h3 title={selectedName}>{selectedName}</h3></div></div>
                 <ImageViewer sourceDir={scan.sourceDir} fileName={selectedName} onZoom={() => setZoomOpen(true)} />
