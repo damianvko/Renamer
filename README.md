@@ -43,7 +43,9 @@ Una fase principal se marca al comprobar su funcionamiento en la aplicación. La
 
 ## Notas técnicas
 
-Interfaz React y TypeScript; operaciones de archivos en comandos Rust de Tauri. El selector de carpetas usa `@tauri-apps/plugin-dialog`. Los comandos principales son `scan_folder`, `preview_batch`, `read_image` y `copy_batch`.
+Interfaz React y TypeScript; operaciones de archivos en comandos Rust de Tauri. El selector de carpetas usa `@tauri-apps/plugin-dialog`. Los comandos principales son `scan_folder`, `preview_batch`, `read_thumbnail`, `read_image` y `copy_batch`.
+
+La lista solicita miniaturas PNG de hasta 96 × 96 píxeles mediante `read_thumbnail`. Rust las conserva en una caché de hasta 128 imágenes u 8 MiB, que se invalida cuando cambia el tamaño o la fecha de modificación del archivo. La vista principal y el zoom siguen leyendo la imagen original.
 
 El icono maestro con fondo transparente está en `src-tauri/icons/icon-source.png`. Los tamaños de escritorio, instalador y plataformas móviles se generaron con `tauri icon`; la cabecera y los favicons usan copias en `public/`.
 

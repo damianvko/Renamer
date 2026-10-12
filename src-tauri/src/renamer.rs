@@ -1,12 +1,72 @@
+use image::{DynamicImage, ImageDecoder};
 use serde::{Deserialize, Serialize};
 use std::cmp::Ordering;
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::fs;
-use std::io;
+use std::io::{self, Cursor};
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::ipc::Response;
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
+
+const THUMBNAIL_SIZE: u32 = 96;
+const THUMBNAIL_CACHE_ENTRIES: usize = 128;
+const THUMBNAIL_CACHE_BYTES: usize = 8 * 1024 * 1024;
+
+#[derive(Clone, Eq, Hash, PartialEq)]
+struct ThumbnailKey {
+    path: PathBuf,
+    size: u64,
+    modified: Option<SystemTime>,
+}
+
+#[derive(Default)]
+struct ThumbnailStore {
+    entries: HashMap<ThumbnailKey, Vec<u8>>,
+    order: VecDeque<ThumbnailKey>,
+    bytes: usize,
+}
+
+impl ThumbnailStore {
+    fn get(&mut self, key: &ThumbnailKey) -> Option<Vec<u8>> {
+        let data = self.entries.get(key)?.clone();
+        if let Some(index) = self.order.iter().position(|stored| stored == key) {
+            self.order.remove(index);
+        }
+        self.order.push_back(key.clone());
+        Some(data)
+    }
+
+    fn insert(&mut self, key: ThumbnailKey, data: Vec<u8>) {
+        if data.len() > THUMBNAIL_CACHE_BYTES {
+            return;
+        }
+        while let Some(index) = self.order.iter().position(|stored| stored.path == key.path) {
+            if let Some(stale) = self.order.remove(index) {
+                if let Some(old_data) = self.entries.remove(&stale) {
+                    self.bytes -= old_data.len();
+                }
+            }
+        }
+        self.bytes += data.len();
+        self.entries.insert(key.clone(), data);
+        self.order.push_back(key);
+        while self.order.len() > THUMBNAIL_CACHE_ENTRIES || self.bytes > THUMBNAIL_CACHE_BYTES {
+            if let Some(oldest) = self.order.pop_front() {
+                if let Some(old_data) = self.entries.remove(&oldest) {
+                    self.bytes -= old_data.len();
+                }
+            }
+        }
+    }
+}
+
+#[derive(Default)]
+pub struct ThumbnailCache {
+    store: Mutex<ThumbnailStore>,
+    generation: Mutex<()>,
+}
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -458,6 +518,87 @@ pub fn read_image(source_dir: String, file_name: String) -> Result<Response, Str
     let path = checked_image_path(&source_dir, &file_name)?;
     let data =
         fs::read(path).map_err(|error| format!("No se puede mostrar {file_name}: {error}"))?;
+    Ok(Response::new(data))
+}
+
+#[tauri::command]
+pub async fn read_thumbnail(
+    app: AppHandle,
+    source_dir: String,
+    file_name: String,
+) -> Result<Response, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let cache = app.state::<ThumbnailCache>();
+        generate_thumbnail(&cache, &source_dir, &file_name)
+    })
+    .await
+    .map_err(|error| format!("No se pudo procesar la miniatura: {error}"))?
+}
+
+fn generate_thumbnail(
+    cache: &ThumbnailCache,
+    source_dir: &str,
+    file_name: &str,
+) -> Result<Response, String> {
+    let path = checked_image_path(&source_dir, &file_name)?;
+    let metadata =
+        fs::metadata(&path).map_err(|error| format!("No se puede leer {file_name}: {error}"))?;
+    let key = ThumbnailKey {
+        path: path.clone(),
+        size: metadata.len(),
+        modified: metadata.modified().ok(),
+    };
+    if let Some(data) = cache
+        .store
+        .lock()
+        .map_err(|_| "No se pudo consultar la caché de miniaturas.".to_string())?
+        .get(&key)
+    {
+        return Ok(Response::new(data));
+    }
+    let _generation = cache
+        .generation
+        .lock()
+        .map_err(|_| "No se pudo generar la miniatura.".to_string())?;
+    if let Some(data) = cache
+        .store
+        .lock()
+        .map_err(|_| "No se pudo consultar la caché de miniaturas.".to_string())?
+        .get(&key)
+    {
+        return Ok(Response::new(data));
+    }
+
+    let mut decoder = image::ImageReader::open(&path)
+        .and_then(|reader| reader.with_guessed_format())
+        .map_err(|error| format!("No se puede abrir {file_name}: {error}"))?
+        .into_decoder()
+        .map_err(|error| format!("No se puede generar la miniatura de {file_name}: {error}"))?;
+    let orientation = decoder
+        .orientation()
+        .map_err(|error| format!("No se puede orientar {file_name}: {error}"))?;
+    let mut image = DynamicImage::from_decoder(decoder)
+        .map_err(|error| format!("No se puede generar la miniatura de {file_name}: {error}"))?;
+    image.apply_orientation(orientation);
+    let thumbnail = image.thumbnail(THUMBNAIL_SIZE, THUMBNAIL_SIZE);
+    let mut output = Cursor::new(Vec::new());
+    thumbnail
+        .write_to(&mut output, image::ImageFormat::Png)
+        .map_err(|error| format!("No se puede guardar la miniatura de {file_name}: {error}"))?;
+    let data = output.into_inner();
+
+    let current =
+        fs::metadata(&path).map_err(|error| format!("No se puede leer {file_name}: {error}"))?;
+    if current.len() != key.size || current.modified().ok() != key.modified {
+        return Err(format!(
+            "{file_name} cambió mientras se generaba la miniatura."
+        ));
+    }
+    cache
+        .store
+        .lock()
+        .map_err(|_| "No se pudo guardar la miniatura en caché.".to_string())?
+        .insert(key, data.clone());
     Ok(Response::new(data))
 }
 

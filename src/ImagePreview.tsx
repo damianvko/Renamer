@@ -10,7 +10,7 @@ function mimeType(name: string) {
   return "image/jpeg";
 }
 
-function useImageUrl(sourceDir: string, fileName: string, active: boolean) {
+function useImageUrl(sourceDir: string, fileName: string, active: boolean, thumbnail = false) {
   const [url, setUrl] = useState<string | null>(null);
   const [error, setError] = useState(false);
 
@@ -23,9 +23,9 @@ function useImageUrl(sourceDir: string, fileName: string, active: boolean) {
     let objectUrl: string | null = null;
     setUrl(null);
     setError(false);
-    invoke<ArrayBuffer>("read_image", { sourceDir, fileName })
+    invoke<ArrayBuffer>(thumbnail ? "read_thumbnail" : "read_image", { sourceDir, fileName })
       .then((bytes) => {
-        objectUrl = URL.createObjectURL(new Blob([bytes], { type: mimeType(fileName) }));
+        objectUrl = URL.createObjectURL(new Blob([bytes], { type: thumbnail ? "image/png" : mimeType(fileName) }));
         if (cancelled) URL.revokeObjectURL(objectUrl);
         else setUrl(objectUrl);
       })
@@ -36,7 +36,7 @@ function useImageUrl(sourceDir: string, fileName: string, active: boolean) {
       cancelled = true;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [sourceDir, fileName, active]);
+  }, [sourceDir, fileName, active, thumbnail]);
 
   return { url, error };
 }
@@ -44,7 +44,7 @@ function useImageUrl(sourceDir: string, fileName: string, active: boolean) {
 export function Thumbnail({ sourceDir, fileName }: { sourceDir: string; fileName: string }) {
   const element = useRef<HTMLSpanElement>(null);
   const [visible, setVisible] = useState(false);
-  const { url, error } = useImageUrl(sourceDir, fileName, visible);
+  const { url, error } = useImageUrl(sourceDir, fileName, visible, true);
 
   useEffect(() => {
     const target = element.current;
@@ -54,7 +54,10 @@ export function Thumbnail({ sourceDir, fileName }: { sourceDir: string; fileName
       return;
     }
     const observer = new IntersectionObserver(([entry]) => {
-      setVisible(entry.isIntersecting);
+      if (entry.isIntersecting) {
+        setVisible(true);
+        observer.disconnect();
+      }
     }, { rootMargin: "100px" });
     observer.observe(target);
     return () => observer.disconnect();
