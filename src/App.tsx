@@ -46,6 +46,7 @@ function App() {
   const [previewError, setPreviewError] = useState("");
   const [actionError, setActionError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [openingFolder, setOpeningFolder] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [scanRevision, setScanRevision] = useState(0);
   const [copyProgress, setCopyProgress] = useState<CopyProgress | null>(null);
@@ -302,6 +303,19 @@ function App() {
     }
   }
 
+  async function openCompletedFolder() {
+    if (!completed || openingFolder) return;
+    setOpeningFolder(true);
+    setActionError("");
+    try {
+      await invoke("open_output_folder", { outputDir: completed.outputDir });
+    } catch (error) {
+      setActionError(errorText(error));
+    } finally {
+      setOpeningFolder(false);
+    }
+  }
+
   return <div className="app-shell">
     <header className="topbar">
       <img className="brand-mark" src="/app-icon.png" alt="" aria-hidden="true" />
@@ -371,7 +385,21 @@ function App() {
               </div>
             </div>}
           {copyProgress && <div className="copy-progress" role="status" aria-live="polite"><div className="copy-progress-heading"><strong>{completed ? "Copia completada" : actionError ? "Copia interrumpida" : copyProgress.completed === copyProgress.total ? "Finalizando carpeta…" : "Copiando imágenes…"}</strong><span>{copyProgress.completed} de {copyProgress.total} archivos</span></div><div className="copy-progress-track" role="progressbar" aria-label="Progreso de copia de archivos" aria-valuemin={0} aria-valuemax={copyProgress.total} aria-valuenow={copyProgress.completed}><div className="copy-progress-fill" style={{ width: `${copyProgress.total ? copyProgress.completed / copyProgress.total * 100 : 0}%` }} /></div></div>}
-          <div className="review-footer"><div><strong>{completed ? "Lote copiado" : plan?.canCopy ? `${plan.rows.length} nombres listos` : "Revisa la vista previa"}</strong><span>Los archivos originales se conservarán.</span></div><button type="button" className="primary-button" disabled={!plan?.canCopy || planning || busy || !selectedName || Boolean(completed)} onClick={() => setConfirmOpen(true)}>{busy && !scanning ? "Copiando…" : "Continuar a copia"}<Icon name="arrowRight" /></button></div>
+          <div className="review-footer">
+            <div>
+              <strong>{completed ? "Lote copiado" : plan?.canCopy ? `${plan.rows.length} nombres listos` : "Revisa la vista previa"}</strong>
+              <span>Los archivos originales se conservarán.</span>
+            </div>
+            {completed ? (
+              <button type="button" className="primary-button" onClick={openCompletedFolder} disabled={openingFolder} title={readablePath(completed.outputDir)}>
+                {openingFolder ? "Abriendo carpeta…" : "Abrir carpeta de salida"}<Icon name="folder" />
+              </button>
+            ) : (
+              <button type="button" className="primary-button" disabled={!plan?.canCopy || planning || busy || !selectedName} onClick={() => setConfirmOpen(true)}>
+                {busy && !scanning ? "Copiando…" : "Continuar a copia"}<Icon name="arrowRight" />
+              </button>
+            )}
+          </div>
         </section>
       </div>
     </main>

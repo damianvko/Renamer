@@ -8,7 +8,7 @@ Aplicación de escritorio para Windows que prepara nombres de imágenes por lote
 2. Elegir orden natural por nombre, ascendente o descendente.
 3. Escribir una plantilla con `{folio}` y `{fecha}`, un folio inicial y una fecha general.
 4. Revisar imagen y nombre propuesto; corregir folio o fecha de cualquier fila.
-5. Confirmar la copia a una carpeta nueva. La extensión de cada archivo se conserva.
+5. Confirmar la copia a una carpeta nueva. La extensión de cada archivo se conserva. Al terminar, se puede abrir la carpeta de salida desde la aplicación.
 
 Ejemplo: `FOL {folio} {fecha} LIM ADICIONAL` con folio `11894` y fecha `2026-10-02` produce `FOL 11894 02102026 LIM ADICIONAL.jpg` para un archivo JPG.
 
@@ -43,7 +43,7 @@ Una fase principal se marca al comprobar su funcionamiento en la aplicación. La
 
 ## Notas técnicas
 
-Interfaz React y TypeScript; operaciones de archivos en comandos Rust de Tauri. El selector de carpetas usa `@tauri-apps/plugin-dialog`. Los comandos principales son `scan_folder`, `preview_batch`, `read_thumbnail`, `read_image` y `copy_batch`.
+Interfaz React y TypeScript; operaciones de archivos en comandos Rust de Tauri. El selector de carpetas usa `@tauri-apps/plugin-dialog`. Los comandos principales son `scan_folder`, `preview_batch`, `read_thumbnail`, `read_image`, `copy_batch` y `open_output_folder`.
 
 La vista previa calcula los nombres con la lista cargada, sin volver a recorrer la carpeta por cada cambio de plantilla, folio o fecha. Antes de copiar, `copy_batch` vuelve a comprobar los archivos seleccionados y rechaza el lote si cambiaron.
 

@@ -17,7 +17,8 @@ pub fn run() {
             renamer::preview_batch,
             renamer::read_image,
             renamer::read_thumbnail,
-            renamer::copy_batch
+            renamer::copy_batch,
+            renamer::open_output_folder
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

@@ -723,3 +723,21 @@ pub fn copy_batch(
         count: plan.rows.len(),
     })
 }
+
+#[tauri::command]
+pub fn open_output_folder(output_dir: String) -> Result<(), String> {
+    let directory = canonical_directory(&output_dir)?;
+    let canonical = directory.to_string_lossy();
+    let explorer_path = if let Some(unc) = canonical.strip_prefix(r"\\?\UNC\") {
+        format!(r"\\{unc}")
+    } else if let Some(local) = canonical.strip_prefix(r"\\?\") {
+        local.to_owned()
+    } else {
+        canonical.into_owned()
+    };
+    std::process::Command::new("explorer.exe")
+        .arg(explorer_path)
+        .spawn()
+        .map_err(|error| format!("No se pudo abrir la carpeta de salida: {error}"))?;
+    Ok(())
+}
