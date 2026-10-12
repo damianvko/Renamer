@@ -349,9 +349,8 @@ fn output_directory(output_parent: &Path, base: &str) -> Result<PathBuf, String>
     Err("No se pudo encontrar un nombre libre para la carpeta de salida.".into())
 }
 
-fn build_plan(request: &BatchRequest) -> Result<PlanResponse, String> {
+fn validate_selected_files(request: &BatchRequest) -> Result<(), String> {
     let source = canonical_directory(&request.source_dir)?;
-    let output_parent = canonical_directory(&request.output_parent)?;
     let actual_files = list_images(&source, request.descending)?;
     let selected_names: HashSet<&str> = request
         .files
@@ -368,7 +367,19 @@ fn build_plan(request: &BatchRequest) -> Result<PlanResponse, String> {
             "La carpeta cambió desde que se cargó. Vuelve a cargar el lote antes de copiar.".into(),
         );
     }
+    Ok(())
+}
 
+fn build_plan(request: &BatchRequest) -> Result<PlanResponse, String> {
+    let output_parent = canonical_directory(&request.output_parent)?;
+    let selected_names: HashSet<&str> = request
+        .files
+        .iter()
+        .map(|file| file.name.as_str())
+        .collect();
+    if selected_names.len() != request.files.len() {
+        return Err("El lote contiene archivos repetidos. Actualiza la carpeta.".into());
+    }
     let output_dir = output_directory(&output_parent, &request.output_name)?;
     let mut errors = Vec::new();
     if request.files.is_empty() {
@@ -641,6 +652,7 @@ pub fn copy_batch(
     expected_targets: Vec<String>,
     operation_id: String,
 ) -> Result<CopyResult, String> {
+    validate_selected_files(&request)?;
     let plan = build_plan(&request)?;
     if !plan.can_copy {
         return Err("Corrige los errores de la vista previa antes de copiar.".into());
