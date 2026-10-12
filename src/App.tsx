@@ -11,6 +11,7 @@ import "./App.css";
 const initialTemplate = "FOL {folio} {fecha} LIM ADICIONAL";
 const FILE_PAGE_SIZE = 30;
 type CopyProgress = { operationId: string; completed: number; total: number };
+type GeneratedBatch = { request: BatchRequest; names: Set<string> };
 
 function localToday() {
   const today = new Date();
@@ -39,7 +40,7 @@ function App() {
   const [selectedName, setSelectedName] = useState("");
   const [filePage, setFilePage] = useState(0);
   const [checkedNames, setCheckedNames] = useState<Set<string>>(new Set());
-  const [generatedNames, setGeneratedNames] = useState<Set<string>>(new Set());
+  const [generatedBatch, setGeneratedBatch] = useState<GeneratedBatch | null>(null);
   const [plan, setPlan] = useState<PlanResponse | null>(null);
   const [planning, setPlanning] = useState(false);
   const [previewError, setPreviewError] = useState("");
@@ -101,6 +102,10 @@ function App() {
       cancelled = true;
       window.clearTimeout(timer);
     };
+  }, [request]);
+
+  useEffect(() => {
+    setGeneratedBatch((current) => current?.request === request ? current : null);
   }, [request]);
 
   const selectedRow = plan?.rows.find((row) => row.sourceName === selectedName);
@@ -199,7 +204,6 @@ function App() {
       setOutputName(result.suggestedOutputName);
       setSelectedName(result.files[0]?.name ?? "");
       setCheckedNames(new Set(result.files.map((file) => file.name)));
-      setGeneratedNames(new Set());
       setCopyNotice(null);
       setOverrides({});
     } catch (error) {
@@ -247,7 +251,6 @@ function App() {
       setCopyProgress(null);
       setFilePage(0);
       setCheckedNames((current) => new Set(result.files.filter((file) => current.has(file.name) || !scan.files.some((previous) => previous.name === file.name)).map((file) => file.name)));
-      setGeneratedNames((current) => new Set(result.files.filter((file) => current.has(file.name) && scan.files.some((previous) => previous.name === file.name && previous.size === file.size && previous.modifiedMs === file.modifiedMs)).map((file) => file.name)));
       setOverrides((current) => Object.fromEntries(
         Object.entries(current).filter(([name]) => result.files.some((file) => file.name === name)),
       ));
@@ -290,7 +293,7 @@ function App() {
       setCopyProgress({ operationId, completed: result.count, total: result.count });
       setCompleted(result);
       setCopyNotice(result);
-      setGeneratedNames((current) => new Set([...current, ...request.files.map((file) => file.name)]));
+      setGeneratedBatch({ request, names: new Set(request.files.map((file) => file.name)) });
     } catch (error) {
       setActionError(errorText(error));
     } finally {
@@ -356,7 +359,7 @@ function App() {
                 const row = rowsByName.get(file.name);
                 const active = file.name === selectedName;
                 const checked = checkedNames.has(file.name);
-                const generated = generatedNames.has(file.name);
+                const generated = Boolean(generatedBatch && generatedBatch.request === request && generatedBatch.names.has(file.name));
                 return <div className={`file-row${active ? " active" : ""}${row?.error ? " invalid" : ""}${checked ? "" : " excluded"}`} key={file.name}><input type="checkbox" checked={checked} onChange={() => toggleChecked(file.name)} disabled={busy} aria-label={`Copiar ${file.name}`} title={checked ? "Quitar de la copia" : "Incluir en la copia"} /><button type="button" className="file-row-main" aria-current={active ? "true" : undefined} onClick={() => setSelectedName(file.name)}><Thumbnail sourceDir={scan.sourceDir} fileName={file.name} /><span className="file-row-copy"><strong title={file.name}>{file.name}</strong><small title={row?.targetName ?? ""}>{checked ? row?.targetName ?? "Calculando nombre…" : "No se copiará"}</small></span></button>{generated && <span className="generated-badge" title="Copia generada" aria-label="Copia generada">✓</span>}<span className="row-state">{row?.error ? "!" : active ? "›" : ""}</span></div>;
               })}</div>
               <div className="inspector">
