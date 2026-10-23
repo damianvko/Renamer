@@ -131,6 +131,7 @@ html::-webkit-scrollbar-thumb, .file-list::-webkit-scrollbar-thumb, .zoom-viewpo
 .file-row-copy small { margin-top: 4px; color: var(--muted); font-size: 11px; }
 .row-state { color: var(--accent); font-size: 20px; }
 .file-row.invalid .row-state { color: var(--error); font-size: 13px; font-weight: 800; }
+.file-row.pending .row-state { color: var(--warning); font-size: 13px; font-weight: 800; }
 .inspector { min-width: 0; padding: 16px 20px; }
 .inspector-top { display: flex; justify-content: space-between; align-items: start; gap: 8px; }
 .inspector-kicker { color: var(--muted); font-size: 10px; font-weight: 800; letter-spacing: .13em; }
@@ -149,6 +150,13 @@ html::-webkit-scrollbar-thumb, .file-list::-webkit-scrollbar-thumb, .zoom-viewpo
 .correction-fields .field-row > input { height: 40px; }
 .correction-fields .field-row { align-self: start; }
 .reset-link { margin-top: 2px; }
+.sequence-choice { margin-top: 12px; padding: 12px; border: 1px solid var(--line-blue); border-radius: 8px; background: var(--surface-blue); }
+.sequence-choice > strong { display: block; margin-bottom: 9px; color: var(--accent-deep); font-size: 12px; }
+.sequence-choice-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.sequence-option { min-width: 0; padding: 9px; border: 1px solid var(--line); border-radius: 7px; color: var(--ink-soft); background: var(--surface); text-align: left; font-size: 11px; font-weight: 700; line-height: 1.3; }
+.sequence-option span { display: block; margin-top: 4px; color: var(--muted); font-weight: 400; }
+.sequence-option:hover:not(:disabled), .sequence-option.selected { border-color: var(--accent); background: #e7f1f7; }
+.sequence-option.selected { box-shadow: inset 0 0 0 1px var(--accent); }
 
 .empty-state { display: grid; place-items: center; flex: 1; min-height: 0; padding: 25px; text-align: center; }
 .empty-state-card { display: flex; flex-direction: column; align-items: center; justify-content: center; width: min(678px, 100%); height: min(412px, 100%); min-height: 0; padding: 30px 38px; border: 2px dashed #dce6ee; border-radius: 12px; }

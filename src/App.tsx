@@ -77,6 +77,7 @@ function App() {
           folio: values.folio === undefined ? null :
             Number.isSafeInteger(parsedOverride) && parsedOverride > 0 ? parsedOverride : 0,
           date: values.date === undefined ? null : values.date,
+          keepSequence: values.folio !== undefined && values.sequenceMode === "keep",
         };
       }),
     };
@@ -116,6 +117,9 @@ function App() {
   const pageStart = filePage * FILE_PAGE_SIZE;
   const pageEnd = Math.min(pageStart + FILE_PAGE_SIZE, scan?.files.length ?? 0);
   const selectedOverride = overrides[selectedName] ?? {};
+  const selectedFileChecked = checkedNames.has(selectedName);
+  const pendingSequenceChoice = Object.entries(overrides).some(([fileName, values]) =>
+    checkedNames.has(fileName) && values.folio !== undefined && values.sequenceMode === undefined);
   const issues = (plan?.errors.length ?? 0) + (plan?.rows.filter((row) => row.error).length ?? 0);
 
   useEffect(() => {
@@ -154,15 +158,24 @@ function App() {
     }
   }, [selectedName, filePage]);
 
-  function updateOverride(fileName: string, field: keyof EditableOverride, value?: string) {
+  function updateOverride(fileName: string, field: "folio" | "date", value?: string) {
     setOverrides((current) => {
       const next = { ...current };
       const row = { ...(next[fileName] ?? {}) };
       if (value === undefined) delete row[field];
       else row[field] = value;
+      if (field === "folio") delete row.sequenceMode;
       if (row.folio === undefined && row.date === undefined) delete next[fileName];
       else next[fileName] = row;
       return next;
+    });
+  }
+
+  function chooseSequenceMode(fileName: string, mode: "keep" | "restart") {
+    setOverrides((current) => {
+      const row = current[fileName];
+      if (row?.folio === undefined) return current;
+      return { ...current, [fileName]: { ...row, sequenceMode: mode } };
     });
   }
 
@@ -274,7 +287,7 @@ function App() {
   }
 
   async function copyBatch() {
-    if (!request || !plan?.canCopy || busy) return;
+    if (!request || !plan?.canCopy || pendingSequenceChoice || busy) return;
     setConfirmOpen(false);
     setBusy(true);
     setActionError("");
@@ -353,7 +366,7 @@ function App() {
         </aside>
 
         <section className="review-panel">
-          <div className="review-header"><div><div className="eyebrow">VISTA PREVIA</div><h2>Revisar nombres</h2><p>{scan ? `${checkedNames.size} de ${scan.files.length} imágenes seleccionadas para copiar` : "Selecciona una carpeta para empezar"}</p></div>{scanning ? <div className="count-badge scanning-badge"><span className="loading-spinner" aria-hidden="true" />Cargando archivos…</div> : scan && <div className={issues ? "count-badge count-badge-error" : "count-badge"}>{planning ? "Calculando…" : issues ? `${issues} por revisar` : "Listo para revisar"}</div>}</div>
+          <div className="review-header"><div><div className="eyebrow">VISTA PREVIA</div><h2>Revisar nombres</h2><p>{scan ? `${checkedNames.size} de ${scan.files.length} imágenes seleccionadas para copiar` : "Selecciona una carpeta para empezar"}</p></div>{scanning ? <div className="count-badge scanning-badge"><span className="loading-spinner" aria-hidden="true" />Cargando archivos…</div> : scan && <div className={issues || pendingSequenceChoice ? "count-badge count-badge-error" : "count-badge"}>{planning ? "Calculando…" : issues ? `${issues} por revisar` : pendingSequenceChoice ? "Elige la secuencia" : "Listo para revisar"}</div>}</div>
           {actionError && <div className="alert alert-error" role="alert">{actionError}</div>}
           {previewError && <div className="alert alert-error" role="alert">{previewError}</div>}
           {plan?.errors.map((error) => <div className="alert alert-error" role="alert" key={error}>{error}</div>)}
@@ -373,21 +386,23 @@ function App() {
                 const row = rowsByName.get(file.name);
                 const active = file.name === selectedName;
                 const checked = checkedNames.has(file.name);
+                const needsChoice = checked && overrides[file.name]?.folio !== undefined && overrides[file.name]?.sequenceMode === undefined;
                 const generated = Boolean(generatedBatch && generatedBatch.request === request && generatedBatch.names.has(file.name));
-                return <div className={`file-row${active ? " active" : ""}${row?.error ? " invalid" : ""}${checked ? "" : " excluded"}`} key={file.name}><input type="checkbox" checked={checked} onChange={() => toggleChecked(file.name)} disabled={busy} aria-label={`Copiar ${file.name}`} title={checked ? "Quitar de la copia" : "Incluir en la copia"} /><button type="button" className="file-row-main" aria-current={active ? "true" : undefined} onClick={() => setSelectedName(file.name)}><Thumbnail sourceDir={scan.sourceDir} fileName={file.name} /><span className="file-row-copy"><strong title={file.name}>{file.name}</strong><small title={row?.targetName ?? ""}>{checked ? row?.targetName ?? "Calculando nombre…" : "No se copiará"}</small></span></button>{generated && <span className="generated-badge" title="Copia generada" aria-label="Copia generada">✓</span>}<span className="row-state">{row?.error ? "!" : active ? "›" : ""}</span></div>;
+                return <div className={`file-row${active ? " active" : ""}${row?.error ? " invalid" : needsChoice ? " pending" : ""}${checked ? "" : " excluded"}`} key={file.name}><input type="checkbox" checked={checked} onChange={() => toggleChecked(file.name)} disabled={busy} aria-label={`Copiar ${file.name}`} title={checked ? "Quitar de la copia" : "Incluir en la copia"} /><button type="button" className="file-row-main" aria-current={active ? "true" : undefined} onClick={() => setSelectedName(file.name)}><Thumbnail sourceDir={scan.sourceDir} fileName={file.name} /><span className="file-row-copy"><strong title={file.name}>{file.name}</strong><small title={row?.targetName ?? ""}>{checked ? row?.targetName ?? "Calculando nombre…" : "No se copiará"}</small></span></button>{generated && <span className="generated-badge" title="Copia generada" aria-label="Copia generada">✓</span>}<span className="row-state" title={needsChoice ? "Elegir secuencia" : undefined}>{row?.error ? "!" : needsChoice ? "?" : active ? "›" : ""}</span></div>;
               })}</div>
               <div className="inspector">
                 <div className="inspector-top"><div><span className="inspector-kicker">IMAGEN {selectedIndex + 1} DE {scan.files.length}</span><h3 title={selectedName}>{selectedName}</h3></div></div>
                 <ImageViewer sourceDir={scan.sourceDir} fileName={selectedName} onZoom={() => setZoomOpen(true)} />
-                <div className="name-comparison"><span>NOMBRE PROPUESTO</span><strong title={selectedRow?.targetName}>{checkedNames.has(selectedName) ? selectedRow?.targetName ?? "Calculando…" : "Esta imagen no se copiará"}</strong>{selectedRow?.error && <small className="row-error">{selectedRow.error}</small>}</div>
-                <div className="correction-header"><h4>Corregir esta imagen</h4><p>Los folios siguientes continúan desde el cambio.</p></div>
-                <div className="fields-two correction-fields"><div className="field-row"><label htmlFor="row-folio">Folio</label><input id="row-folio" type="number" min="1" step="1" value={selectedOverride.folio ?? (selectedRow ? String(selectedRow.folio) : "")} onChange={(event) => updateOverride(selectedName, "folio", event.target.value)} disabled={busy || !selectedRow} />{selectedOverride.folio !== undefined && <button type="button" className="reset-link" onClick={() => updateOverride(selectedName, "folio")}>Usar secuencia</button>}</div><div className="field-row"><label htmlFor="row-date">Fecha</label><input id="row-date" type="date" value={selectedOverride.date ?? defaultDate} onChange={(event) => updateOverride(selectedName, "date", event.target.value)} disabled={busy || !selectedRow} />{selectedOverride.date !== undefined && <button type="button" className="reset-link" onClick={() => updateOverride(selectedName, "date")}>Usar fecha del lote</button>}</div></div>
+                <div className="name-comparison"><span>NOMBRE PROPUESTO</span><strong title={selectedRow?.targetName}>{selectedFileChecked ? selectedRow?.targetName ?? "Calculando…" : "Esta imagen no se copiará"}</strong>{selectedRow?.error && <small className="row-error">{selectedRow.error}</small>}</div>
+                <div className="correction-header"><h4>Corregir esta imagen</h4><p>Al cambiar el folio, elige cómo siguen los demás.</p></div>
+                <div className="fields-two correction-fields"><div className="field-row"><label htmlFor="row-folio">Folio</label><input id="row-folio" type="number" min="1" step="1" value={selectedOverride.folio ?? (selectedRow ? String(selectedRow.folio) : "")} onChange={(event) => updateOverride(selectedName, "folio", event.target.value)} disabled={busy || !selectedFileChecked} />{selectedOverride.folio !== undefined && <button type="button" className="reset-link" onClick={() => updateOverride(selectedName, "folio")}>Usar secuencia</button>}</div><div className="field-row"><label htmlFor="row-date">Fecha</label><input id="row-date" type="date" value={selectedOverride.date ?? defaultDate} onChange={(event) => updateOverride(selectedName, "date", event.target.value)} disabled={busy || !selectedFileChecked} />{selectedOverride.date !== undefined && <button type="button" className="reset-link" onClick={() => updateOverride(selectedName, "date")}>Usar fecha del lote</button>}</div></div>
+                {selectedFileChecked && selectedOverride.folio !== undefined && <div className="sequence-choice" role="group" aria-labelledby="sequence-choice-title"><strong id="sequence-choice-title">¿Cómo siguen los folios después de esta imagen?</strong><div className="sequence-choice-actions"><button type="button" className={selectedOverride.sequenceMode === "keep" ? "sequence-option selected" : "sequence-option"} aria-pressed={selectedOverride.sequenceMode === "keep"} onClick={() => chooseSequenceMode(selectedName, "keep")} disabled={busy}>Seguir la secuencia establecida<span>Este folio será una excepción; los demás mantienen sus números.</span></button><button type="button" className={selectedOverride.sequenceMode === "restart" ? "sequence-option selected" : "sequence-option"} aria-pressed={selectedOverride.sequenceMode === "restart"} onClick={() => chooseSequenceMode(selectedName, "restart")} disabled={busy}>Continuar desde este folio<span>El siguiente será {Number.isSafeInteger(Number(selectedOverride.folio)) && Number(selectedOverride.folio) > 0 && Number.isSafeInteger(Number(selectedOverride.folio) + 1) ? Number(selectedOverride.folio) + 1 : "el folio nuevo más uno"}.</span></button></div></div>}
               </div>
             </div>}
           {copyProgress && <div className="copy-progress" role="status" aria-live="polite"><div className="copy-progress-heading"><strong>{completed ? "Copia completada" : actionError ? "Copia interrumpida" : copyProgress.completed === copyProgress.total ? "Finalizando carpeta…" : "Copiando imágenes…"}</strong><span>{copyProgress.completed} de {copyProgress.total} archivos</span></div><div className="copy-progress-track" role="progressbar" aria-label="Progreso de copia de archivos" aria-valuemin={0} aria-valuemax={copyProgress.total} aria-valuenow={copyProgress.completed}><div className="copy-progress-fill" style={{ width: `${copyProgress.total ? copyProgress.completed / copyProgress.total * 100 : 0}%` }} /></div></div>}
           <div className="review-footer">
             <div>
-              <strong>{completed ? "Lote copiado" : plan?.canCopy ? `${plan.rows.length} nombres listos` : "Revisa la vista previa"}</strong>
+              <strong>{completed ? "Lote copiado" : pendingSequenceChoice ? "Elige cómo siguen los folios" : plan?.canCopy ? `${plan.rows.length} nombres listos` : "Revisa la vista previa"}</strong>
               <span>Los archivos originales se conservarán.</span>
             </div>
             {completed ? (
@@ -395,7 +410,7 @@ function App() {
                 {openingFolder ? "Abriendo carpeta…" : "Abrir carpeta de salida"}<Icon name="folder" />
               </button>
             ) : (
-              <button type="button" className="primary-button" disabled={!plan?.canCopy || planning || busy || !selectedName} onClick={() => setConfirmOpen(true)}>
+              <button type="button" className="primary-button" disabled={!plan?.canCopy || pendingSequenceChoice || planning || busy || !selectedName} onClick={() => setConfirmOpen(true)}>
                 {busy && !scanning ? "Copiando…" : "Continuar a copia"}<Icon name="arrowRight" />
               </button>
             )}

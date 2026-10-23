@@ -91,6 +91,8 @@ pub struct RowOverride {
     file_name: String,
     folio: Option<u64>,
     date: Option<String>,
+    #[serde(default)]
+    keep_sequence: bool,
 }
 
 #[derive(Clone, Deserialize)]
@@ -433,17 +435,15 @@ fn build_plan(request: &BatchRequest) -> Result<PlanResponse, String> {
     let mut rows = Vec::with_capacity(request.files.len());
     let mut target_names = HashSet::new();
     let mut next_folio = request.start_folio;
-    let mut previous_folio = None;
     for file in &request.files {
         let override_row = overrides.get(file.name.as_str()).copied();
         let folio = override_row.and_then(|row| row.folio).unwrap_or(next_folio);
+        let keep_sequence =
+            override_row.is_some_and(|row| row.keep_sequence && row.folio.is_some());
         let date_input = override_row.and_then(|row| row.date.as_deref());
         let mut row_errors: Vec<String> = Vec::new();
         if folio == 0 {
             row_errors.push("El folio debe ser mayor que cero.".into());
-        }
-        if previous_folio.is_some_and(|previous| folio <= previous) {
-            row_errors.push("El folio debe ser mayor que el de la fila anterior.".into());
         }
         let date = match date_input {
             Some(value) => match formatted_date(value) {
@@ -482,12 +482,12 @@ fn build_plan(request: &BatchRequest) -> Result<PlanResponse, String> {
             date,
             error,
         });
-        previous_folio = Some(folio);
-        next_folio = match folio.checked_add(1) {
+        let sequence_folio = if keep_sequence { next_folio } else { folio };
+        next_folio = match sequence_folio.checked_add(1) {
             Some(value) => value,
             None => {
                 errors.push("El folio supera el máximo permitido.".into());
-                folio
+                sequence_folio
             }
         };
     }

@@ -3,7 +3,7 @@ export type ScanResult = { sourceDir: string; suggestedOutputParent: string; sug
 export type PlanRow = { sourceName: string; targetName: string; folio: number; date: string; error: string | null };
 export type PlanResponse = { rows: PlanRow[]; outputDir: string; errors: string[]; canCopy: boolean };
 export type CopyResult = { outputDir: string; count: number };
-export type EditableOverride = { folio?: string; date?: string };
+export type EditableOverride = { folio?: string; date?: string; sequenceMode?: "keep" | "restart" };
 export type BatchRequest = {
   sourceDir: string;
   outputParent: string;
@@ -13,5 +13,5 @@ export type BatchRequest = {
   startFolio: number;
   defaultDate: string;
   files: FileEntry[];
-  overrides: { fileName: string; folio: number | null; date: string | null }[];
+  overrides: { fileName: string; folio: number | null; date: string | null; keepSequence: boolean }[];
 };

@@ -12,7 +12,7 @@ Aplicación de escritorio para Windows que prepara nombres de imágenes por lote
 
 Ejemplo: `FOL {folio} {fecha} LIM ADICIONAL` con folio `11894` y fecha `2026-10-02` produce `FOL 11894 02102026 LIM ADICIONAL.jpg` para un archivo JPG.
 
-La corrección de un folio actúa como punto de partida para los siguientes. Por ejemplo, si una fila pasa de 11891 a 11893, la siguiente será 11894. La corrección de fecha afecta solamente su fila.
+Al corregir un folio, se elige si los siguientes conservan la secuencia establecida (la imagen corregida es una excepción) o si continúan desde el folio nuevo. Esto permite corregir a un folio menor o mayor. Por ejemplo, después de 12219, una imagen que habría recibido 12220 se corrige a 12130; la siguiente recibe 12221 o 12131, según la opción elegida. La corrección de fecha afecta solamente su fila. Los nombres propuestos deben seguir siendo distintos.
 
 ## Avance por fases
 
@@ -35,7 +35,8 @@ Una fase principal se marca al comprobar su funcionamiento en la aplicación. La
 ## Casos de aceptación pendientes
 
 - `Imagen 2` se asigna antes que `Imagen 10` en ascendente y después en descendente.
-- Cambiar una fila a un folio posterior continúa la secuencia desde ese número.
+- Al corregir un folio hacia arriba o abajo, se puede conservar la secuencia establecida o continuar desde el nuevo número.
+- La copia queda pendiente hasta elegir cómo siguen los folios de cada imagen corregida.
 - Una fecha particular cambia sólo su archivo; la fecha general sigue en el resto.
 - Un nombre inválido, repetido o un archivo modificado después de cargar el lote impide la copia.
 - El nombre visto en la propuesta coincide con el de la copia final.
