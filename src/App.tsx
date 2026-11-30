@@ -12,6 +12,7 @@ const initialTemplate = "FOL {folio} {fecha} LIM ADICIONAL";
 const FILE_PAGE_SIZE = 30;
 type CopyProgress = { operationId: string; completed: number; total: number };
 type GeneratedBatch = { request: BatchRequest; names: Set<string> };
+type FileFilter = "all" | "errors" | "pending" | "excluded";
 
 function localToday() {
   const today = new Date();
@@ -39,6 +40,7 @@ function App() {
   const [overrides, setOverrides] = useState<Record<string, EditableOverride>>({});
   const [selectedName, setSelectedName] = useState("");
   const [filePage, setFilePage] = useState(0);
+  const [fileFilter, setFileFilter] = useState<FileFilter>("all");
   const [checkedNames, setCheckedNames] = useState<Set<string>>(new Set());
   const [generatedBatch, setGeneratedBatch] = useState<GeneratedBatch | null>(null);
   const [plan, setPlan] = useState<PlanResponse | null>(null);
@@ -128,20 +130,26 @@ function App() {
   const selectedRow = plan?.rows.find((row) => row.sourceName === selectedName);
   const rowsByName = useMemo(() => new Map(plan?.rows.map((row) => [row.sourceName, row] as const)), [plan]);
   const selectedIndex = scan?.files.findIndex((file) => file.name === selectedName) ?? -1;
-  const pageCount = scan ? Math.ceil(scan.files.length / FILE_PAGE_SIZE) : 0;
-  const pageStart = filePage * FILE_PAGE_SIZE;
-  const pageEnd = Math.min(pageStart + FILE_PAGE_SIZE, scan?.files.length ?? 0);
+  function needsSequenceChoice(name: string) {
+    return checkedNames.has(name) && overrides[name]?.folio !== undefined && overrides[name]?.sequenceMode === undefined;
+  }
+  function matchesFilter(name: string, filter: FileFilter) {
+    if (filter === "errors") return Boolean(rowsByName.get(name)?.error);
+    if (filter === "pending") return needsSequenceChoice(name);
+    if (filter === "excluded") return !checkedNames.has(name);
+    return true;
+  }
+  const filteredFiles = scan?.files.filter((file) => matchesFilter(file.name, fileFilter)) ?? [];
+  const issueFiles = scan?.files.filter((file) => Boolean(rowsByName.get(file.name)?.error) || needsSequenceChoice(file.name)) ?? [];
+  const pageCount = Math.ceil(filteredFiles.length / FILE_PAGE_SIZE);
+  const visiblePage = Math.min(filePage, Math.max(0, pageCount - 1));
+  const pageStart = visiblePage * FILE_PAGE_SIZE;
+  const pageEnd = Math.min(pageStart + FILE_PAGE_SIZE, filteredFiles.length);
   const selectedOverride = overrides[selectedName] ?? {};
   const selectedFileChecked = checkedNames.has(selectedName);
   const pendingSequenceChoice = Object.entries(overrides).some(([fileName, values]) =>
     checkedNames.has(fileName) && values.folio !== undefined && values.sequenceMode === undefined);
   const issues = (plan?.errors.length ?? 0) + (plan?.rows.filter((row) => row.error).length ?? 0);
-
-  useEffect(() => {
-    if (selectedIndex >= 0 && Math.floor(selectedIndex / FILE_PAGE_SIZE) !== filePage) {
-      setFilePage(Math.floor(selectedIndex / FILE_PAGE_SIZE));
-    }
-  }, [selectedIndex, filePage]);
 
   useEffect(() => {
     if (!copyNotice) return;
@@ -168,7 +176,7 @@ function App() {
         list.scrollTop += optionBounds.bottom - listBounds.bottom;
       }
     }
-    if (list && document.activeElement && list.contains(document.activeElement)) {
+    if (list && (document.activeElement === list || document.activeElement?.classList.contains("file-row-main"))) {
       activeOption?.focus({ preventScroll: true });
     }
   }, [selectedName, filePage]);
@@ -211,10 +219,30 @@ function App() {
   }
 
   function changeFilePage(nextPage: number) {
-    if (!scan) return;
+    if (!filteredFiles.length) return;
     const boundedPage = Math.max(0, Math.min(nextPage, pageCount - 1));
     setFilePage(boundedPage);
-    setSelectedName(scan.files[boundedPage * FILE_PAGE_SIZE]?.name ?? "");
+    setSelectedName(filteredFiles[boundedPage * FILE_PAGE_SIZE].name);
+  }
+
+  function changeFilter(filter: FileFilter) {
+    setFileFilter(filter);
+    setFilePage(0);
+    const first = scan?.files.find((file) => matchesFilter(file.name, filter));
+    if (first) setSelectedName(first.name);
+  }
+
+  function selectNextIssue() {
+    if (!scan || !issueFiles.length) return;
+    const next = issueFiles.find((file) => scan.files.findIndex((item) => item.name === file.name) > selectedIndex) ?? issueFiles[0];
+    const indexInFilter = filteredFiles.findIndex((file) => file.name === next.name);
+    if (indexInFilter < 0) {
+      setFileFilter("all");
+      setFilePage(Math.floor(scan.files.findIndex((file) => file.name === next.name) / FILE_PAGE_SIZE));
+    } else {
+      setFilePage(Math.floor(indexInFilter / FILE_PAGE_SIZE));
+    }
+    setSelectedName(next.name);
   }
 
   async function chooseSource() {
@@ -229,6 +257,7 @@ function App() {
       setScanRevision((current) => current + 1);
       setCopyProgress(null);
       setFilePage(0);
+      setFileFilter("all");
       setOutputParent(result.suggestedOutputParent);
       setOutputName(result.suggestedOutputName);
       setSelectedName(result.files[0]?.name ?? "");
@@ -257,7 +286,8 @@ function App() {
       setScan(result);
       setScanRevision((current) => current + 1);
       setCopyProgress(null);
-      setFilePage(0);
+      setFileFilter("all");
+      setFilePage(Math.floor(Math.max(0, result.files.findIndex((file) => file.name === selectedName)) / FILE_PAGE_SIZE));
       setCheckedNames((current) => new Set(result.files.filter((file) => current.has(file.name)).map((file) => file.name)));
       if (!result.files.some((file) => file.name === selectedName)) setSelectedName(result.files[0]?.name ?? "");
     } catch (error) {
@@ -278,7 +308,8 @@ function App() {
       setScan(result);
       setScanRevision((current) => current + 1);
       setCopyProgress(null);
-      setFilePage(0);
+      setFileFilter("all");
+      setFilePage(Math.floor(Math.max(0, result.files.findIndex((file) => file.name === selectedName)) / FILE_PAGE_SIZE));
       setCheckedNames((current) => new Set(result.files.filter((file) => current.has(file.name) || !scan.files.some((previous) => previous.name === file.name)).map((file) => file.name)));
       setOverrides((current) => Object.fromEntries(
         Object.entries(current).filter(([name]) => result.files.some((file) => file.name === name)),
@@ -401,14 +432,16 @@ function App() {
             <div className={`review-body${scanning ? " is-scanning" : ""}`} key={scanRevision}>
               {scanning && <div className="scan-overlay" aria-hidden="true"><span className="loading-spinner" /></div>}
               <div className="file-list" ref={fileListRef} aria-label="Archivos del lote" tabIndex={0} onKeyDown={(event) => {
-                if ((event.key !== "ArrowDown" && event.key !== "ArrowUp") || !scan.files.length) return;
+                if ((event.key !== "ArrowDown" && event.key !== "ArrowUp") || !filteredFiles.length ||
+                    (event.target !== event.currentTarget && !(event.target as HTMLElement).classList.contains("file-row-main"))) return;
                 event.preventDefault();
-                const currentIndex = Math.max(0, selectedIndex);
+                const currentIndex = filteredFiles.findIndex((file) => file.name === selectedName);
                 const nextIndex = event.key === "ArrowDown"
-                  ? Math.min(scan.files.length - 1, currentIndex + 1)
-                  : Math.max(0, currentIndex - 1);
-                setSelectedName(scan.files[nextIndex].name);
-              }}><div className="list-label"><div className="list-label-heading"><span>ARCHIVOS</span><span>{pageStart + 1}–{pageEnd} DE {scan.files.length}</span></div><button type="button" className="select-all-button" onClick={toggleAllChecked} disabled={busy} aria-pressed={checkedNames.size === scan.files.length}><span aria-hidden="true">{checkedNames.size === scan.files.length ? "−" : "✓"}</span>{checkedNames.size === scan.files.length ? "Deseleccionar todas" : "Seleccionar todas"}</button>{pageCount > 1 && <nav className="file-pagination" aria-label="Paginación de imágenes"><button type="button" className="page-button" onClick={() => changeFilePage(filePage - 1)} disabled={filePage === 0 || busy}>Anterior</button><span aria-live="polite">Página {filePage + 1} de {pageCount}</span><button type="button" className="page-button" onClick={() => changeFilePage(filePage + 1)} disabled={filePage >= pageCount - 1 || busy}>Siguiente</button></nav>}</div>{scan.files.slice(pageStart, pageEnd).map((file) => {
+                  ? Math.min(filteredFiles.length - 1, currentIndex + 1)
+                  : Math.max(0, currentIndex < 0 ? 0 : currentIndex - 1);
+                setFilePage(Math.floor(nextIndex / FILE_PAGE_SIZE));
+                setSelectedName(filteredFiles[nextIndex].name);
+              }}><div className="list-label"><div className="list-label-heading"><span>ARCHIVOS</span><span>{filteredFiles.length ? `${pageStart + 1}–${pageEnd} DE ${filteredFiles.length}` : "0 RESULTADOS"}</span></div><button type="button" className="select-all-button" onClick={toggleAllChecked} disabled={busy} aria-pressed={checkedNames.size === scan.files.length}><span aria-hidden="true">{checkedNames.size === scan.files.length ? "−" : "✓"}</span>{checkedNames.size === scan.files.length ? "Deseleccionar todas" : "Seleccionar todas"} (todo el lote)</button><div className="file-filter"><label htmlFor="file-filter">Mostrar</label><select id="file-filter" value={fileFilter} onChange={(event) => changeFilter(event.target.value as FileFilter)} disabled={busy}><option value="all">Todas</option><option value="errors">Con error</option><option value="pending">Secuencia pendiente</option><option value="excluded">Excluidas</option></select></div><button type="button" className="page-button next-issue" onClick={selectNextIssue} disabled={busy || planning || !issueFiles.length}>Siguiente por revisar ({issueFiles.length})</button>{pageCount > 1 && <nav className="file-pagination" aria-label="Paginación de imágenes"><button type="button" className="page-button" onClick={() => changeFilePage(visiblePage - 1)} disabled={visiblePage === 0 || busy}>Anterior</button><span aria-live="polite">Página {visiblePage + 1} de {pageCount}</span><button type="button" className="page-button" onClick={() => changeFilePage(visiblePage + 1)} disabled={visiblePage >= pageCount - 1 || busy}>Siguiente</button></nav>}</div>{filteredFiles.length === 0 && <p className="filter-empty" role="status">{planning && fileFilter === "errors" ? "Calculando errores…" : "No hay imágenes en este filtro."}</p>}{filteredFiles.slice(pageStart, pageEnd).map((file) => {
                 const row = rowsByName.get(file.name);
                 const active = file.name === selectedName;
                 const checked = checkedNames.has(file.name);

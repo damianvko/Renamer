@@ -109,6 +109,10 @@ html::-webkit-scrollbar-track, .file-list::-webkit-scrollbar-track, .zoom-viewpo
 html::-webkit-scrollbar-thumb, .file-list::-webkit-scrollbar-thumb, .zoom-viewport::-webkit-scrollbar-thumb { border: 3px solid var(--surface-warm); border-radius: 999px; background: var(--accent-pale); }
 .list-label { position: sticky; top: 0; z-index: 1; padding: 14px; border-bottom: 1px solid var(--line); color: var(--muted); background: var(--surface); font-size: 11px; font-weight: 800; letter-spacing: .12em; }
 .list-label-heading { display: flex; justify-content: space-between; align-items: center; }
+.file-filter { display: flex; align-items: center; gap: 8px; margin-top: 10px; letter-spacing: 0; }
+.file-filter select { flex: 1; min-width: 0; padding: 6px; border: 1px solid var(--line); border-radius: 6px; color: var(--ink-soft); background: var(--surface); font: inherit; }
+.next-issue { width: 100%; margin-top: 8px; }
+.filter-empty { margin: 16px 14px; color: var(--muted); font-size: 12px; }
 .select-all-button { display: flex; align-items: center; justify-content: center; gap: 7px; width: 100%; margin-top: 10px; padding: 9px 10px; border: 1px solid var(--accent-deep); border-radius: 7px; color: white; background: var(--accent-deep); font-size: 12px; font-weight: 750; letter-spacing: 0; }
 .select-all-button span { font-size: 17px; line-height: .75; }
 .select-all-button:hover:not(:disabled) { background: var(--accent-hover); }
