@@ -4,6 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import { ImageViewer, Thumbnail, ZoomableImageViewer } from "./ImagePreview";
 import { Guide } from "./Guide";
+import { Modal } from "./Modal";
 import { Icon } from "./Icons";
 import type { BatchRequest, CopyResult, EditableOverride, PlanResponse, ScanResult } from "./types";
 import "./App.css";
@@ -422,7 +423,7 @@ function App() {
           </section>
         </aside>
 
-        <section className="review-panel">
+        <section className="review-panel" tabIndex={-1} data-modal-focus-fallback>
           <div className="review-header"><div><div className="eyebrow">VISTA PREVIA</div><h2>Revisar nombres</h2><p>{scan ? `${checkedNames.size} de ${scan.files.length} imágenes seleccionadas para copiar` : "Selecciona una carpeta para empezar"}</p></div>{scanning ? <div className="count-badge scanning-badge"><span className="loading-spinner" aria-hidden="true" />Cargando archivos…</div> : scan && <div className={issues || pendingSequenceChoice ? "count-badge count-badge-error" : "count-badge"}>{planning ? "Calculando…" : issues ? `${issues} por revisar` : pendingSequenceChoice ? "Elige la secuencia" : "Listo para revisar"}</div>}</div>
           {actionError && <div className="alert alert-error" role="alert">{actionError}</div>}
           {previewError && <div className="alert alert-error" role="alert">{previewError}</div>}
@@ -451,7 +452,7 @@ function App() {
               })}</div>
               <div className="inspector">
                 <div className="inspector-top"><div><span className="inspector-kicker">IMAGEN {selectedIndex + 1} DE {scan.files.length}</span><h3 title={selectedName}>{selectedName}</h3></div></div>
-                <ImageViewer sourceDir={scan.sourceDir} fileName={selectedName} onZoom={() => setZoomOpen(true)} />
+                <ImageViewer sourceDir={scan.sourceDir} fileName={selectedName} onZoom={() => { setGuideOpen(false); setZoomOpen(true); }} />
                 <div className="name-comparison"><span>NOMBRE PROPUESTO</span><strong title={selectedRow?.targetName}>{selectedFileChecked ? selectedRow?.targetName ?? "Calculando…" : "Esta imagen no se copiará"}</strong>{selectedRow?.error && <small className="row-error">{selectedRow.error}</small>}</div>
                 <div className="correction-header"><h4>Corregir esta imagen</h4><p>Al cambiar el folio, elige cómo siguen los demás.</p></div>
                 <div className="fields-two correction-fields"><div className="field-row"><label htmlFor="row-folio">Folio</label><input id="row-folio" type="number" min="1" step="1" value={selectedOverride.folio ?? (selectedRow ? String(selectedRow.folio) : "")} onChange={(event) => updateOverride(selectedName, "folio", event.target.value)} disabled={busy || !selectedFileChecked} />{selectedOverride.folio !== undefined && <button type="button" className="reset-link" onClick={() => updateOverride(selectedName, "folio")}>Usar secuencia</button>}</div><div className="field-row"><label htmlFor="row-date">Fecha</label><input id="row-date" type="date" value={selectedOverride.date ?? defaultDate} onChange={(event) => updateOverride(selectedName, "date", event.target.value)} disabled={busy || !selectedFileChecked} />{selectedOverride.date !== undefined && <button type="button" className="reset-link" onClick={() => updateOverride(selectedName, "date")}>Usar fecha del lote</button>}</div></div>
@@ -469,7 +470,7 @@ function App() {
                 {openingFolder ? "Abriendo carpeta…" : "Abrir carpeta de salida"}<Icon name="folder" />
               </button>
             ) : (
-              <button type="button" className="primary-button" disabled={!plan?.canCopy || pendingSequenceChoice || planning || busy || !selectedName} onClick={() => setConfirmOpen(true)}>
+              <button type="button" className="primary-button" disabled={!plan?.canCopy || pendingSequenceChoice || planning || busy || !selectedName} onClick={() => { setGuideOpen(false); setConfirmOpen(true); }}>
                 {busy && !scanning ? "Copiando…" : "Continuar a copia"}<Icon name="arrowRight" />
               </button>
             )}
@@ -480,8 +481,8 @@ function App() {
 
     {copyNotice && <div className="copy-toast" role="status" aria-live="polite"><span className="copy-toast-icon" aria-hidden="true">✓</span><div className="copy-toast-copy"><strong>{copyNotice.count} imágenes copiadas</strong><span title={readablePath(copyNotice.outputDir)}>Carpeta: {readablePath(copyNotice.outputDir)}</span></div><button type="button" onClick={() => setCopyNotice(null)} aria-label="Cerrar notificación">×</button></div>}
 
-    {confirmOpen && plan && <div className="modal-backdrop" role="presentation" onMouseDown={() => setConfirmOpen(false)}><div className="modal-card" role="dialog" aria-modal="true" aria-labelledby="confirm-title" onMouseDown={(event) => event.stopPropagation()}><div className="modal-kicker">CONFIRMAR LOTE</div><h2 id="confirm-title">¿Crear las copias renombradas?</h2><p>Se copiarán {plan.rows.length} imágenes a una carpeta nueva. Revisa el destino y algunos ejemplos antes de continuar.</p><div className="modal-destination">{readablePath(plan.outputDir)}</div><div className="sample-names">{plan.rows.slice(0, 3).map((row) => <div key={row.sourceName}><span>{row.sourceName}</span><strong>→ {row.targetName}</strong></div>)}{plan.rows.length > 3 && <small>y {plan.rows.length - 3} archivos más…</small>}</div><div className="modal-actions"><button type="button" className="secondary-button" onClick={() => setConfirmOpen(false)}>Volver a revisar</button><button type="button" className="primary-button" onClick={copyBatch}>Copiar imágenes</button></div></div></div>}
-    {zoomOpen && scan && selectedName && <div className="modal-backdrop zoom-backdrop" role="presentation" onMouseDown={() => setZoomOpen(false)}><div className="zoom-card" role="dialog" aria-modal="true" aria-label={`Imagen ampliada: ${selectedName}`} onMouseDown={(event) => event.stopPropagation()}><ZoomableImageViewer sourceDir={scan.sourceDir} fileName={selectedName} onClose={() => setZoomOpen(false)} /></div></div>}
+    {confirmOpen && plan && <Modal className="modal-card" labelledBy="confirm-title" onClose={() => setConfirmOpen(false)}><div className="modal-kicker">CONFIRMAR LOTE</div><h2 id="confirm-title">¿Crear las copias renombradas?</h2><p>Se copiarán {plan.rows.length} imágenes a una carpeta nueva. Revisa el destino y algunos ejemplos antes de continuar.</p><div className="modal-destination">{readablePath(plan.outputDir)}</div><div className="sample-names">{plan.rows.slice(0, 3).map((row) => <div key={row.sourceName}><span>{row.sourceName}</span><strong>→ {row.targetName}</strong></div>)}{plan.rows.length > 3 && <small>y {plan.rows.length - 3} archivos más…</small>}</div><div className="modal-actions"><button type="button" className="secondary-button" onClick={() => setConfirmOpen(false)}>Volver a revisar</button><button type="button" className="primary-button" onClick={copyBatch}>Copiar imágenes</button></div></Modal>}
+    {zoomOpen && scan && selectedName && <Modal className="zoom-card" backdropClassName="zoom-backdrop" label={`Imagen ampliada: ${selectedName}`} onClose={() => setZoomOpen(false)}><ZoomableImageViewer sourceDir={scan.sourceDir} fileName={selectedName} onClose={() => setZoomOpen(false)} /></Modal>}
     {guideOpen && <Guide hasFiles={Boolean(scan?.files.length)} onClose={() => { setGuideOpen(false); window.requestAnimationFrame(() => helpButtonRef.current?.focus()); }} />}
   </div>;
 }

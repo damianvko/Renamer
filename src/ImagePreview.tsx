@@ -144,9 +144,9 @@ export function ZoomableImageViewer({ sourceDir, fileName, onClose }: {
         <button type="button" onClick={() => changeZoom(zoomIndex + 1)} disabled={!url || zoomIndex === zoomLevels.length - 1} aria-label="Aumentar zoom">+</button>
         <button type="button" className="zoom-reset" onClick={() => changeZoom(0)} disabled={!url || zoomIndex === 0}>Ajustar</button>
       </div>
-      <button type="button" className="zoom-close" onClick={onClose} aria-label="Cerrar imagen ampliada">×</button>
+      <button type="button" className="zoom-close" onClick={onClose} aria-label="Cerrar imagen ampliada" data-modal-initial-focus>×</button>
     </div>
-    <div className={zoomIndex === 0 ? "zoom-viewport zoom-viewport-fit" : "zoom-viewport"} ref={viewportRef}>
+    <div className={zoomIndex === 0 ? "zoom-viewport zoom-viewport-fit" : "zoom-viewport"} ref={viewportRef} role="region" tabIndex={0} aria-label="Imagen ampliada; usa las flechas para desplazarte">
       <div className="zoom-content" style={{ width: contentWidth || "100%", height: contentHeight || "100%" }}>
         {url ? <img src={url} alt={`Vista de ${fileName}`} onLoad={(event) => {
           const { naturalWidth: width, naturalHeight: height } = event.currentTarget;
