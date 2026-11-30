@@ -46,6 +46,8 @@ Una fase principal se marca al comprobar su funcionamiento en la aplicación. La
 
 Interfaz React y TypeScript; operaciones de archivos en comandos Rust de Tauri. El selector de carpetas usa `@tauri-apps/plugin-dialog`. Los comandos principales son `scan_folder`, `preview_batch`, `read_thumbnail`, `read_image`, `copy_batch` y `open_output_folder`.
 
+`App.tsx` coordina el estado y las acciones. La configuración, la lista de archivos y el inspector de imágenes están separados en `SettingsPanel.tsx`, `FileList.tsx` e `ImageInspector.tsx`.
+
 La vista previa calcula los nombres con la lista cargada, sin volver a recorrer la carpeta por cada cambio de plantilla, folio o fecha. Antes de copiar, `copy_batch` vuelve a comprobar los archivos seleccionados y rechaza el lote si cambiaron.
 
 Si una copia se interrumpe, la aplicación muestra las posibles carpetas temporales en la ubicación de salida. Se pueden revisar y eliminar manualmente desde el Explorador después de verificar que no haya otra copia en curso.
