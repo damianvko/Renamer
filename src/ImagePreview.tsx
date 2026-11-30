@@ -38,13 +38,18 @@ function useImageUrl(sourceDir: string, fileName: string, active: boolean, thumb
     };
   }, [sourceDir, fileName, active, thumbnail]);
 
-  return { url, error };
+  function handleImageError() {
+    setUrl(null);
+    setError(true);
+  }
+
+  return { url, error, handleImageError };
 }
 
 export function Thumbnail({ sourceDir, fileName }: { sourceDir: string; fileName: string }) {
   const element = useRef<HTMLSpanElement>(null);
   const [visible, setVisible] = useState(false);
-  const { url, error } = useImageUrl(sourceDir, fileName, visible, true);
+  const { url, error, handleImageError } = useImageUrl(sourceDir, fileName, visible, true);
 
   useEffect(() => {
     const target = element.current;
@@ -64,7 +69,7 @@ export function Thumbnail({ sourceDir, fileName }: { sourceDir: string; fileName
   }, []);
 
   return <span className="thumbnail" ref={element} aria-hidden="true">
-    {url ? <img src={url} alt="" /> : <span>{error ? "!" : "▧"}</span>}
+    {url ? <img src={url} alt="" onError={handleImageError} /> : <span>{error ? "!" : "▧"}</span>}
   </span>;
 }
 
@@ -73,10 +78,10 @@ export function ImageViewer({ sourceDir, fileName, onZoom }: {
   fileName: string;
   onZoom?: () => void;
 }) {
-  const { url, error } = useImageUrl(sourceDir, fileName, Boolean(fileName));
+  const { url, error, handleImageError } = useImageUrl(sourceDir, fileName, Boolean(fileName));
   return <div className="image-viewer">
-    {url ? <img src={url} alt={`Vista de ${fileName}`} /> :
-      <div className="image-placeholder">{error ? "No se pudo mostrar esta imagen" : "Cargando imagen…"}</div>}
+    {url ? <img src={url} alt={`Vista de ${fileName}`} onError={handleImageError} /> :
+      <div className="image-placeholder">{error ? `No se pudo mostrar la imagen: ${fileName}` : "Cargando imagen…"}</div>}
     {url && onZoom && <button type="button" className="expand-button" onClick={onZoom}>Ampliar imagen ↗</button>}
   </div>;
 }
@@ -86,7 +91,7 @@ export function ZoomableImageViewer({ sourceDir, fileName, onClose }: {
   fileName: string;
   onClose: () => void;
 }) {
-  const { url, error } = useImageUrl(sourceDir, fileName, true);
+  const { url, error, handleImageError } = useImageUrl(sourceDir, fileName, true);
   const viewportRef = useRef<HTMLDivElement>(null);
   const pendingCenter = useRef<{ x: number; y: number } | null>(null);
   const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 });
@@ -148,11 +153,11 @@ export function ZoomableImageViewer({ sourceDir, fileName, onClose }: {
     </div>
     <div className={zoomIndex === 0 ? "zoom-viewport zoom-viewport-fit" : "zoom-viewport"} ref={viewportRef} role="region" tabIndex={0} aria-label="Imagen ampliada; usa las flechas para desplazarte">
       <div className="zoom-content" style={{ width: contentWidth || "100%", height: contentHeight || "100%" }}>
-        {url ? <img src={url} alt={`Vista de ${fileName}`} onLoad={(event) => {
+        {url ? <img src={url} alt={`Vista de ${fileName}`} onError={handleImageError} onLoad={(event) => {
           const { naturalWidth: width, naturalHeight: height } = event.currentTarget;
           setImageSize((current) => current.width === width && current.height === height ? current : { width, height });
         }} style={imageWidth ? { width: imageWidth, height: imageHeight } : undefined} /> :
-          <div className="image-placeholder">{error ? "No se pudo mostrar esta imagen" : "Cargando imagen…"}</div>}
+          <div className="image-placeholder">{error ? `No se pudo mostrar la imagen: ${fileName}` : "Cargando imagen…"}</div>}
       </div>
     </div>
   </>;
