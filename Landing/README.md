@@ -1,43 +1,43 @@
-# Astro Starter Kit: Minimal
+# Landing de Renamer
+
+Página de presentación en español para Renamer, creada con Astro y CSS propio. No requiere frameworks ni dependencias adicionales.
+
+## Desarrollo local
+
+Desde esta carpeta:
 
 ```sh
-npm create astro@latest -- --template minimal
+npm run dev -- --host 127.0.0.1 --background
 ```
 
-> 🧑‍🚀 **Seasoned astronaut?** Delete this file. Have fun!
+Abre la dirección local que indique Astro. Para administrar el servidor:
 
-## 🚀 Project Structure
-
-Inside of your Astro project, you'll see the following folders and files:
-
-```text
-/
-├── public/
-├── src/
-│   └── pages/
-│       └── index.astro
-└── package.json
+```sh
+npm run astro -- dev status
+npm run astro -- dev logs
+npm run astro -- dev stop
 ```
 
-Astro looks for `.astro` or `.md` files in the `src/pages/` directory. Each page is exposed as a route based on its file name.
+No ejecutar compilaciones, de acuerdo con las instrucciones del proyecto.
 
-There's nothing special about `src/components/`, but that's where we like to put any Astro/React/Vue/Svelte/Preact components.
+## Descarga y captura real
 
-Any static assets, like images, can be placed in the `public/` directory.
+La configuración está centralizada en `src/config/site.ts`:
 
-## 🧞 Commands
+- `downloadUrl`: vacío inicialmente. Al agregar la URL del instalador, los dos botones deshabilitados se convierten en enlaces de descarga.
+- `screenshot.src`: vacío inicialmente. Coloca la captura real en `public/` y usa su ruta pública, por ejemplo `/renamer-captura.png`. La imagen sustituye automáticamente al espacio reservado.
+- `screenshot.alt`: descripción accesible de la captura; actualizarla si cambia su contenido.
 
-All commands are run from the root of the project, from a terminal:
+El icono de `public/app-icon.png` procede de la aplicación de escritorio.
 
-| Command                   | Action                                           |
-| :------------------------ | :----------------------------------------------- |
-| `npm install`             | Installs dependencies                            |
-| `npm run dev`             | Starts local dev server at `localhost:4321`      |
-| `npm run build`           | Build your production site to `./dist/`          |
-| `npm run preview`         | Preview your build locally, before deploying     |
-| `npm run astro ...`       | Run CLI commands like `astro add`, `astro check` |
-| `npm run astro -- --help` | Get help using the Astro CLI                     |
+## Estructura
 
-## 👀 Want to learn more?
+- `src/pages/index.astro`: contenido, secciones, metadatos y animaciones de entrada al recorrer la página.
+- `src/components/`: iconos y control de descarga compartido.
+- `src/styles/global.css`: diseño adaptable y animaciones CSS.
 
-Feel free to check [our documentation](https://docs.astro.build) or jump into our [Discord server](https://astro.build/chat).
+Las animaciones respetan `prefers-reduced-motion`. El contenido permanece disponible sin JavaScript; el movimiento de entrada por desplazamiento se activa de forma progresiva.
+
+## Validación
+
+Revisar la sintaxis de Astro y CSS, y comprobar la página mediante el servidor de desarrollo. Verificar móvil, tableta y escritorio, navegación interna, ausencia de desbordamientos y estado de los botones de descarga. No usar comandos de compilación para validar.

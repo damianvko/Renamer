@@ -1,0 +1,53 @@
+---
+interface Props {
+  screenshot: { src: string; alt: string };
+}
+const { screenshot } = Astro.props;
+const landscapeNames = ['dusk', 'dunes', 'alpine', 'coast', 'night'];
+---
+<figure class:list={['archive', { 'archive-with-capture': screenshot.src }]}>
+  <div class="reel" aria-hidden="true">
+    {landscapeNames.map((scene, index) => (
+      <div class="negative" style={`--index: ${index}`}>
+        <div class={`exposure ${scene}`}><i></i><b></b></div>
+        <span>FOL {11892 + index}<small>02.10.2026</small></span>
+      </div>
+    ))}
+  </div>
+  {screenshot.src ? <img class="capture" src={screenshot.src} alt={screenshot.alt} /> :
+    <figcaption><code>IMG_0042.jpg</code><span aria-hidden="true">→</span><strong>FOL 11894 02102026.jpg</strong><small>Vista del programa próximamente</small></figcaption>}
+</figure>
+<style>
+  .archive { position: relative; isolation: isolate; padding: 26px 0 25px; }
+  .reel {
+    width: max(116%, 860px); margin-left: 50%; display: grid; grid-template-columns: repeat(5, 1fr);
+    gap: clamp(8px, 1vw, 20px); padding: 19px 12px 14px; position: relative;
+    background: #12304b; color: white; transform: translateX(-50%) rotate(-3deg);
+    box-shadow: 0 14px 30px -18px #12304b88; animation: feed 1.6s cubic-bezier(.2,.8,.2,1) both;
+  }
+  .reel::before { content: ''; position: absolute; inset: 5px 0 auto; height: 4px; background: repeating-linear-gradient(90deg, transparent 0 16px, #dbe8efaa 16px 24px); }
+  .negative { min-width: 0; }
+  .negative > span { display: flex; align-items: center; justify-content: space-between; padding-top: 6px; font: 11px Consolas, monospace; letter-spacing: 1px; }
+  .negative small { color: #bdd1da; font-size: 10px; }
+  .exposure {
+    --sky: #efbe94; --far: #ad7779; --near: #604d60;
+    height: clamp(94px, 10vw, 156px); position: relative; overflow: hidden;
+    background: radial-gradient(circle at 69% 25%, #fff4d7 0 6%, transparent 6.5%), linear-gradient(155deg, var(--sky), #f4e8cb);
+    animation: develop 1.2s ease both; animation-delay: calc(.15s + var(--index) * .13s);
+  }
+  .exposure i, .exposure b { position: absolute; inset: 0; background: var(--far); clip-path: polygon(0 62%, 24% 32%, 44% 54%, 71% 22%, 100% 57%, 100% 100%, 0 100%); }
+  .exposure b { background: var(--near); clip-path: polygon(0 85%, 37% 48%, 62% 70%, 82% 52%, 100% 68%, 100% 100%, 0 100%); }
+  .dunes { --sky: #f0c98d; --far: #c6915d; --near: #945c45; }
+  .dunes i, .coast i { transform: scaleX(-1); border-radius: 55% 65% 0 0; top: 42%; clip-path: none; }
+  .alpine { --sky: #8bbcca; --far: #779aa9; --near: #28556c; }
+  .coast { --sky: #aed4cb; --far: #72aaa5; --near: #417c83; }
+  .night { --sky: #7587b2; --far: #747895; --near: #414966; }
+  figcaption { margin: clamp(30px, 4vw, 70px) auto 0; display: flex; justify-content: center; align-items: center; gap: 10px; flex-wrap: wrap; padding-inline: 18px; }
+  figcaption code, figcaption strong { font: 13px Consolas, monospace; }
+  figcaption small { color: #576e80; font-size: 12px; }
+  .capture { width: min(82%, 780px); margin: -6% auto 0; position: relative; border-radius: 8px; box-shadow: 0 18px 42px #102e4c33; }
+  @keyframes feed { from { transform: translateX(-58%) rotate(-6deg); opacity: .25; } }
+  @keyframes develop { from { filter: saturate(0) brightness(1.6); } }
+  @media(max-width: 540px) { figcaption small { flex-basis: 100%; text-align: center; } }
+  @media(prefers-reduced-motion: reduce) { .reel, .exposure { animation: none; } }
+</style>
