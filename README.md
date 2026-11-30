@@ -48,6 +48,8 @@ Interfaz React y TypeScript; operaciones de archivos en comandos Rust de Tauri. 
 
 La vista previa calcula los nombres con la lista cargada, sin volver a recorrer la carpeta por cada cambio de plantilla, folio o fecha. Antes de copiar, `copy_batch` vuelve a comprobar los archivos seleccionados y rechaza el lote si cambiaron.
 
+Si una copia se interrumpe, la aplicación muestra las posibles carpetas temporales en la ubicación de salida. Se pueden revisar y eliminar manualmente desde el Explorador después de verificar que no haya otra copia en curso.
+
 La lista solicita miniaturas PNG de hasta 96 × 96 píxeles mediante `read_thumbnail`. Rust las conserva en una caché de hasta 128 imágenes u 8 MiB, que se invalida cuando cambia el tamaño o la fecha de modificación del archivo. La vista principal y el zoom siguen leyendo la imagen original.
 
 El icono maestro con fondo transparente está en `src-tauri/icons/icon-source.png`. Los tamaños de escritorio, instalador y plataformas móviles se generaron con `tauri icon`; la cabecera y los favicons usan copias en `public/`.

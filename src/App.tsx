@@ -55,8 +55,23 @@ function App() {
   const [completed, setCompleted] = useState<CopyResult | null>(null);
   const [copyNotice, setCopyNotice] = useState<CopyResult | null>(null);
   const [guideOpen, setGuideOpen] = useState(false);
+  const [temporaryFolders, setTemporaryFolders] = useState<string[]>([]);
+  const [temporaryError, setTemporaryError] = useState("");
+  const [temporaryRevision, setTemporaryRevision] = useState(0);
   const helpButtonRef = useRef<HTMLButtonElement>(null);
   const fileListRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    setTemporaryFolders([]);
+    setTemporaryError("");
+    if (outputParent) {
+      invoke<string[]>("find_temporary_folders", { outputParent })
+        .then((folders) => { if (!cancelled) setTemporaryFolders(folders); })
+        .catch((error) => { if (!cancelled) setTemporaryError(errorText(error)); });
+    }
+    return () => { cancelled = true; };
+  }, [outputParent, scanRevision, temporaryRevision]);
 
   const request = useMemo<BatchRequest | null>(() => {
     if (!scan || !outputParent) return null;
@@ -313,6 +328,15 @@ function App() {
     } finally {
       unlisten?.();
       setBusy(false);
+      setTemporaryRevision((current) => current + 1);
+    }
+  }
+
+  async function openTemporaryLocation() {
+    try {
+      await invoke("open_output_folder", { outputDir: outputParent });
+    } catch (error) {
+      setTemporaryError(errorText(error));
     }
   }
 
@@ -360,6 +384,8 @@ function App() {
             <div className="section-heading"><span className="section-number">03</span><div><h2>Carpeta de salida</h2><p>Se creará una carpeta nueva</p></div></div>
             <div className="field-row"><span className="field-label">Ubicación</span><button type="button" className="primary-outline full-button" onClick={chooseOutputParent} disabled={!scan || busy} aria-label="Elegir carpeta de salida"><span className="button-label"><Icon name="folder" />Elegir carpeta</span><Icon name="chevronRight" className="button-chevron" /></button></div>
             {outputParent && <div className="path-card" title={readablePath(outputParent)}><span>DESTINO</span><strong>{readablePath(outputParent)}</strong></div>}
+            {temporaryError && <div className="temporary-notice" role="alert">No se pudieron revisar las carpetas temporales: {temporaryError}</div>}
+            {temporaryFolders.length > 0 && <div className="temporary-notice" role="status"><strong>Posibles copias interrumpidas</strong><p>Se encontraron carpetas temporales en esta ubicación. Comprueba que ninguna copia siga en curso antes de eliminarlas manualmente.</p><ul>{temporaryFolders.map((name) => <li key={name}>{name}</li>)}</ul><button type="button" className="text-button" onClick={openTemporaryLocation} disabled={busy}>Abrir ubicación para revisarlas</button><button type="button" className="text-button" onClick={() => setTemporaryRevision((current) => current + 1)} disabled={busy}>Actualizar aviso</button></div>}
             <div className="field-row output-name-row"><label htmlFor="output-name">Nombre de la carpeta</label><input id="output-name" value={outputName} onChange={(event) => setOutputName(event.target.value)} disabled={!scan || busy} spellCheck={false} /></div>
             {plan && <div className="destination-note" title={readablePath(plan.outputDir)}>Se creará: <strong>{readablePath(plan.outputDir)}</strong></div>}
           </section>

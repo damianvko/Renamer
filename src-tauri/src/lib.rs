@@ -18,6 +18,7 @@ pub fn run() {
             renamer::read_image,
             renamer::read_thumbnail,
             renamer::copy_batch,
+            renamer::find_temporary_folders,
             renamer::open_output_folder
         ])
         .run(tauri::generate_context!())
