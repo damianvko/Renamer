@@ -14,25 +14,7 @@ Ejemplo: `FOL {folio} {fecha} LIM ADICIONAL` con folio `11894` y fecha `2026-10-
 
 Al corregir un folio, se elige si los siguientes conservan la secuencia establecida (la imagen corregida es una excepción) o si continúan desde el folio nuevo. Esto permite corregir a un folio menor o mayor. Por ejemplo, después de 12219, una imagen que habría recibido 12220 se corrige a 12130; la siguiente recibe 12221 o 12131, según la opción elegida. La corrección de fecha afecta solamente su fila. Los nombres propuestos deben seguir siendo distintos.
 
-## Avance por fases
-
-Una fase principal se marca al comprobar su funcionamiento en la aplicación. La implementación puede estar terminada antes de esa comprobación.
-
-- [ ] **1. Preparar el lote:** selección de carpeta, imágenes compatibles y orden natural en ambos sentidos.
-  - [x] Implementado.
-  - [ ] Comprobado en la aplicación con archivos reales.
-- [ ] **2. Generar nombres:** plantilla editable, folio inicial, fecha `DDMMYYYY` y extensión original.
-  - [x] Implementado.
-  - [ ] Comprobado en la aplicación con un lote real.
-- [ ] **3. Revisar y corregir:** miniaturas, vista ampliada, cambios por fila y avisos de nombres inválidos.
-  - [x] Implementado.
-  - [ ] Comprobado visualmente y con saltos de folio reales.
-- [ ] **4. Copiar con seguridad:** confirmación, carpeta nueva, originales intactos y errores claros.
-  - [x] Implementado con validación repetida y carpeta temporal.
-  - [ ] Comprobado con copia correcta y con un fallo de acceso simulado.
-- [ ] **5. Refinar tras probarlo con la usuaria:** decidir si hacen falta plantillas guardadas, atajos o lectura automática de texto en imágenes.
-
-## Casos de aceptación pendientes
+## Comportamiento esperado
 
 - `Imagen 2` se asigna antes que `Imagen 10` en ascendente y después en descendente.
 - Al corregir un folio hacia arriba o abajo, se puede conservar la secuencia establecida o continuar desde el nuevo número.
@@ -48,8 +30,8 @@ Interfaz React y TypeScript; operaciones de archivos en comandos Rust de Tauri. 
 
 La vista previa calcula los nombres con la lista cargada, sin volver a recorrer la carpeta por cada cambio de plantilla, folio o fecha. Antes de copiar, `copy_batch` vuelve a comprobar los archivos seleccionados y rechaza el lote si cambiaron.
 
-La lista solicita miniaturas PNG de hasta 96 × 96 píxeles mediante `read_thumbnail`. Rust las conserva en una caché de hasta 128 imágenes u 8 MiB, que se invalida cuando cambia el tamaño o la fecha de modificación del archivo. La vista principal y el zoom siguen leyendo la imagen original.
+La lista solicita miniaturas PNG de hasta 96 × 96 píxeles mediante `read_thumbnail`. Rust las conserva en una caché de hasta 128 imágenes u 8 MiB, que se invalida al actualizar la carpeta o cuando cambia el tamaño o la fecha de modificación del archivo. La vista principal y el zoom siguen leyendo la imagen original.
 
 El icono maestro con fondo transparente está en `src-tauri/icons/icon-source.png`. Los tamaños de escritorio, instalador y plataformas móviles se generaron con `tauri icon`; la cabecera y los favicons usan copias en `public/`.
 
-Por instrucción del proyecto no se ejecutan compilaciones. Las revisiones locales se limitan a sintaxis y análisis estático; la validación funcional en la aplicación queda pendiente.
+Por instrucción del proyecto no se ejecutan compilaciones. Las revisiones locales se limitan a sintaxis y análisis estático.

@@ -257,10 +257,24 @@ fn list_images(directory: &Path, descending: bool) -> Result<Vec<FileEntry>, Str
 }
 
 #[tauri::command]
-pub fn scan_folder(source_dir: String, descending: bool) -> Result<ScanResult, String> {
+pub fn scan_folder(
+    app: AppHandle,
+    source_dir: String,
+    descending: bool,
+) -> Result<ScanResult, String> {
     let source = canonical_directory(&source_dir)?;
     let parent = source.parent().unwrap_or(&source);
     let files = list_images(&source, descending)?;
+    let cache = app.state::<ThumbnailCache>();
+    let _generation = cache
+        .generation
+        .lock()
+        .map_err(|_| "No se pudo actualizar la caché de miniaturas.".to_string())?;
+    *cache
+        .store
+        .lock()
+        .map_err(|_| "No se pudo actualizar la caché de miniaturas.".to_string())? =
+        ThumbnailStore::default();
     Ok(ScanResult {
         source_dir: source.to_string_lossy().into_owned(),
         suggested_output_parent: parent.to_string_lossy().into_owned(),
