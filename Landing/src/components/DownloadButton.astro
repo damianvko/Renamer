@@ -1,0 +1,14 @@
+---
+import Icon from './Icon.astro';
+import { site } from '../config/site';
+interface Props { id: string; }
+const { id } = Astro.props;
+---
+<div class="download-control">
+  {site.downloadUrl ? (
+    <a class="button button-primary" href={site.downloadUrl} download><Icon name="download" />Descargar para Windows</a>
+  ) : (
+    <button class="button button-primary" type="button" disabled aria-describedby={`${id}-notice`}><Icon name="download" />Descargar para Windows</button>
+  )}
+  <p id={`${id}-notice`} class="download-notice">{site.downloadUrl ? 'Disponible para Windows' : 'Descarga disponible próximamente'}</p>
+</div>

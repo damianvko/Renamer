@@ -15,3 +15,5 @@ export type BatchRequest = {
   files: FileEntry[];
   overrides: { fileName: string; folio: number | null; date: string | null; keepSequence: boolean }[];
 };
+
+export type FileFilter = "all" | "errors" | "pending" | "excluded";

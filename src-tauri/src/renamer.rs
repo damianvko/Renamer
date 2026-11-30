@@ -539,11 +539,15 @@ fn checked_image_path(source_dir: &str, file_name: &str) -> Result<PathBuf, Stri
 }
 
 #[tauri::command]
-pub fn read_image(source_dir: String, file_name: String) -> Result<Response, String> {
-    let path = checked_image_path(&source_dir, &file_name)?;
-    let data =
-        fs::read(path).map_err(|error| format!("No se puede mostrar {file_name}: {error}"))?;
-    Ok(Response::new(data))
+pub async fn read_image(source_dir: String, file_name: String) -> Result<Response, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = checked_image_path(&source_dir, &file_name)?;
+        let data =
+            fs::read(path).map_err(|error| format!("No se puede mostrar {file_name}: {error}"))?;
+        Ok(Response::new(data))
+    })
+    .await
+    .map_err(|error| format!("No se pudo procesar la imagen: {error}"))?
 }
 
 #[tauri::command]
@@ -656,6 +660,39 @@ fn staging_directory(parent: &Path) -> Result<PathBuf, String> {
         }
     }
     Err("No se pudo crear una carpeta temporal libre.".into())
+}
+
+#[tauri::command]
+pub fn find_temporary_folders(output_parent: String) -> Result<Vec<String>, String> {
+    let parent = canonical_directory(&output_parent)?;
+    let mut folders = Vec::new();
+    let entries = fs::read_dir(&parent)
+        .map_err(|error| format!("No se puede revisar la ubicación de salida: {error}"))?;
+    for entry in entries {
+        let entry = entry.map_err(|error| format!("No se puede leer una entrada: {error}"))?;
+        let name = entry.file_name();
+        let Some(name) = name.to_str() else { continue };
+        let Some(suffix) = name.strip_prefix(".renamer_tmp_") else {
+            continue;
+        };
+        let parts: Vec<&str> = suffix.split('_').collect();
+        if parts.len() != 3
+            || parts
+                .iter()
+                .any(|part| part.is_empty() || !part.bytes().all(|byte| byte.is_ascii_digit()))
+        {
+            continue;
+        }
+        if entry
+            .file_type()
+            .map_err(|error| format!("No se puede revisar {name}: {error}"))?
+            .is_dir()
+        {
+            folders.push(name.to_owned());
+        }
+    }
+    folders.sort();
+    Ok(folders)
 }
 
 #[tauri::command]

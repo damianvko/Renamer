@@ -1,0 +1,101 @@
+.features-grid .assembly {
+  align-self: start;
+  position: sticky;
+  top: 20px;
+}
+.assembly-rails, .assembly-output {
+  display: grid;
+  grid-template-columns: 3ch 5ch 8ch auto;
+  column-gap: .45ch;
+  align-items: baseline;
+  font: 600 clamp(.78rem, 1.35vw, 1.12rem)/1.5 Consolas, monospace;
+}
+.assembly-rails { margin-top: 18px; color: #a8c8da; }
+.assembly-rails span { font-size: .7em; }
+.assembly-output {
+  margin: 38px 0 20px;
+  color: white;
+  border-bottom: 1px dashed #96b8c97a;
+}
+.moving-folio, .moving-date { color: #a4e4e5; }
+.moving-folio { transform: translateY(calc((var(--folio, 1) - 1) * 28px)); }
+.moving-date { transform: translateY(calc((var(--date, 1) - 1) * 28px)); }
+.printed-ext, .assembled-copy { clip-path: inset(0 calc((1 - var(--print, 1)) * 100%) 0 0); }
+.copy-walkthrough {
+  display: grid;
+  grid-template-columns: 1.1fr 1fr;
+  align-items: start;
+  gap: clamp(24px, 5vw, 70px);
+}
+.copy-scene {
+  position: sticky;
+  top: 22px;
+  min-width: 0;
+  padding: 18px;
+  border-radius: 14px;
+  background: radial-gradient(ellipse at 18% 25%, #285c77, #112f49 80%);
+  color: white;
+}
+.copy-stage { position: relative; height: clamp(170px, 17vw, 235px); background: radial-gradient(#c2e8fc30 1px, transparent 1px) 0 0/16px 16px; }
+.photo-card, .pile-shadow {
+  position: absolute;
+  left: 9%;
+  top: 22%;
+  width: 30%;
+  height: 57%;
+  border-radius: 5px;
+  background: #f6f9f9;
+  box-shadow: 0 8px 14px #021d3540;
+}
+.pile-shadow { transform: rotate(-9deg); background: #aec5d2; }
+.photo-card { padding: 6px; color: #18364d; }
+.photo-card small { display: block; font: 11px/1.8 Consolas, monospace; white-space: nowrap; }
+.alpine-photo {
+  height: calc(100% - 20px);
+  background: radial-gradient(circle at 69% 25%, #fff4d7 0 6%, transparent 7%), linear-gradient(#8bbcca,#f4e8cb);
+  position: relative;
+}
+.alpine-photo::before, .alpine-photo::after {
+  content: ''; position: absolute; inset: 0; background: #779aa9;
+  clip-path: polygon(0 62%,24% 32%,44% 54%,71% 22%,100% 57%,100% 100%,0 100%);
+}
+.alpine-photo::after { background: #28556c; clip-path: polygon(0 85%,37% 48%,62% 70%,82% 52%,100% 68%,100% 100%,0 100%); }
+.source-photo { transform: translateY(calc(-14% * var(--lift,1))) rotate(calc(-5deg * (1 - var(--lift,1)))); }
+.travelling-photo {
+  left: calc(9% + 49% * var(--transfer,1));
+  top: calc(22% - 8% * var(--lift,1) + 13% * var(--transfer,1));
+  opacity: var(--label,1);
+  transform: rotate(calc(5deg * var(--transfer,1)));
+}
+.travelling-photo small { clip-path: inset(0 calc((1 - var(--label,1)) * 100%) 0 0); }
+.destination { position: absolute; left: 54%; width: 38%; bottom: 13%; border-radius: 5px; }
+.folder-back { height: 46%; background: #619ab0; }
+.folder-back::before { content: ''; position: absolute; bottom: 99%; width: 40%; height: 9px; background: inherit; border-radius: 4px 6px 0 0; }
+.folder-front {
+  display: grid; place-items: center; height: 36%;
+  color: #13394d; font: 600 12px/1.5 Consolas, monospace;
+  background: linear-gradient(145deg,#b2e2df,#75b7c7);
+  transform-origin: bottom;
+  transform: perspective(280px) rotateX(calc(-8deg - var(--transfer,1) * 24deg));
+}
+.copy-scene figcaption { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; border-top: 1px solid #ffffff32; padding-top: 14px; font-size: 12px; color: #d1e5ed; }
+.copy-scene code { display: block; margin-top: 4px; color: white; }
+.copy-steps { list-style: none; padding: 0; margin: 0; }
+.copy-steps li { display: flex; gap: 16px; padding: 20px 0; border-bottom: 1px solid #dce5ed; }
+.copy-steps li:first-child { padding-top: 0; }
+.copy-steps svg { color: #24577d; }
+.copy-steps h3 { font-size: 19px; }
+.copy-steps p { color: #5d7083; line-height: 1.7; margin-top: 7px; }
+@media (max-width: 800px) {
+  .features-grid .assembly { position: relative; top: auto; }
+}
+@media (max-width: 650px) {
+  .copy-walkthrough { grid-template-columns: 1fr; }
+  .copy-scene { position: relative; top: auto; }
+  .copy-stage { height: 235px; }
+  .photo-card, .pile-shadow { top: 7%; left: 22%; width: 30%; height: 35%; }
+  .travelling-photo { top: calc(7% - 5% * var(--lift,1) + 50% * var(--transfer,1)); left: calc(22% + 18% * var(--transfer,1)); }
+  .destination { left: 36%; width: 39%; bottom: 5%; }
+  .folder-back { height: 25%; }
+  .folder-front { height: 20%; }
+}
