@@ -525,11 +525,15 @@ fn checked_image_path(source_dir: &str, file_name: &str) -> Result<PathBuf, Stri
 }
 
 #[tauri::command]
-pub fn read_image(source_dir: String, file_name: String) -> Result<Response, String> {
-    let path = checked_image_path(&source_dir, &file_name)?;
-    let data =
-        fs::read(path).map_err(|error| format!("No se puede mostrar {file_name}: {error}"))?;
-    Ok(Response::new(data))
+pub async fn read_image(source_dir: String, file_name: String) -> Result<Response, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = checked_image_path(&source_dir, &file_name)?;
+        let data =
+            fs::read(path).map_err(|error| format!("No se puede mostrar {file_name}: {error}"))?;
+        Ok(Response::new(data))
+    })
+    .await
+    .map_err(|error| format!("No se pudo procesar la imagen: {error}"))?
 }
 
 #[tauri::command]

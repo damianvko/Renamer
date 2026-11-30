@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
-import { ZoomableImageViewer } from "./ImagePreview";
+import { useImageUrl, ZoomableImageViewer } from "./ImagePreview";
 import { SettingsPanel } from "./SettingsPanel";
 import { FileList } from "./FileList";
 import { ImageInspector } from "./ImageInspector";
@@ -61,6 +61,7 @@ function App() {
   const [temporaryRevision, setTemporaryRevision] = useState(0);
   const helpButtonRef = useRef<HTMLButtonElement>(null);
   const fileListRef = useRef<HTMLDivElement>(null);
+  const selectedImage = useImageUrl(scan?.sourceDir ?? "", selectedName, Boolean(scan && selectedName), false, scanRevision);
 
   useEffect(() => {
     let cancelled = false;
@@ -404,7 +405,7 @@ function App() {
             <div className={`review-body${scanning ? " is-scanning" : ""}`} key={scanRevision}>
               {scanning && <div className="scan-overlay" aria-hidden="true"><span className="loading-spinner" /></div>}
               <FileList scan={scan} fileListRef={fileListRef} filteredFiles={filteredFiles} selectedName={selectedName} fileFilter={fileFilter} checkedNames={checkedNames} overrides={overrides} rowsByName={rowsByName} generatedBatch={generatedBatch} request={request} busy={busy} planning={planning} issueFiles={issueFiles} pageStart={pageStart} pageEnd={pageEnd} pageCount={pageCount} visiblePage={visiblePage} pageSize={FILE_PAGE_SIZE} setFilePage={setFilePage} setSelectedName={setSelectedName} toggleAllChecked={toggleAllChecked} toggleChecked={toggleChecked} changeFilter={changeFilter} selectNextIssue={selectNextIssue} changeFilePage={changeFilePage} />
-              <ImageInspector scan={scan} selectedIndex={selectedIndex} selectedName={selectedName} selectedRow={selectedRow} selectedOverride={selectedOverride} selectedFileChecked={selectedFileChecked} defaultDate={defaultDate} busy={busy} openZoom={() => { setGuideOpen(false); setZoomOpen(true); }} updateOverride={updateOverride} chooseSequenceMode={chooseSequenceMode} />
+              <ImageInspector scan={scan} image={selectedImage} selectedIndex={selectedIndex} selectedName={selectedName} selectedRow={selectedRow} selectedOverride={selectedOverride} selectedFileChecked={selectedFileChecked} defaultDate={defaultDate} busy={busy} openZoom={() => { setGuideOpen(false); setZoomOpen(true); }} updateOverride={updateOverride} chooseSequenceMode={chooseSequenceMode} />
             </div>}
           {copyProgress && <div className="copy-progress" role="status" aria-live="polite"><div className="copy-progress-heading"><strong>{completed ? "Copia completada" : actionError ? "Copia interrumpida" : copyProgress.completed === copyProgress.total ? "Finalizando carpeta…" : "Copiando imágenes…"}</strong><span>{copyProgress.completed} de {copyProgress.total} archivos</span></div><div className="copy-progress-track" role="progressbar" aria-label="Progreso de copia de archivos" aria-valuemin={0} aria-valuemax={copyProgress.total} aria-valuenow={copyProgress.completed}><div className="copy-progress-fill" style={{ width: `${copyProgress.total ? copyProgress.completed / copyProgress.total * 100 : 0}%` }} /></div></div>}
           <div className="review-footer">
@@ -429,7 +430,7 @@ function App() {
     {copyNotice && <div className="copy-toast" role="status" aria-live="polite"><span className="copy-toast-icon" aria-hidden="true">✓</span><div className="copy-toast-copy"><strong>{copyNotice.count} imágenes copiadas</strong><span title={readablePath(copyNotice.outputDir)}>Carpeta: {readablePath(copyNotice.outputDir)}</span></div><button type="button" onClick={() => setCopyNotice(null)} aria-label="Cerrar notificación">×</button></div>}
 
     {confirmOpen && plan && <Modal className="modal-card" labelledBy="confirm-title" onClose={() => setConfirmOpen(false)}><div className="modal-kicker">CONFIRMAR LOTE</div><h2 id="confirm-title">¿Crear las copias renombradas?</h2><p>Se copiarán {plan.rows.length} imágenes a una carpeta nueva. Revisa el destino y algunos ejemplos antes de continuar.</p><div className="modal-destination">{readablePath(plan.outputDir)}</div><div className="sample-names">{plan.rows.slice(0, 3).map((row) => <div key={row.sourceName}><span>{row.sourceName}</span><strong>→ {row.targetName}</strong></div>)}{plan.rows.length > 3 && <small>y {plan.rows.length - 3} archivos más…</small>}</div><div className="modal-actions"><button type="button" className="secondary-button" onClick={() => setConfirmOpen(false)}>Volver a revisar</button><button type="button" className="primary-button" onClick={copyBatch}>Copiar imágenes</button></div></Modal>}
-    {zoomOpen && scan && selectedName && <Modal className="zoom-card" backdropClassName="zoom-backdrop" label={`Imagen ampliada: ${selectedName}`} onClose={() => setZoomOpen(false)}><ZoomableImageViewer sourceDir={scan.sourceDir} fileName={selectedName} onClose={() => setZoomOpen(false)} /></Modal>}
+    {zoomOpen && scan && selectedName && <Modal className="zoom-card" backdropClassName="zoom-backdrop" label={`Imagen ampliada: ${selectedName}`} onClose={() => setZoomOpen(false)}><ZoomableImageViewer image={selectedImage} fileName={selectedName} onClose={() => setZoomOpen(false)} /></Modal>}
     {guideOpen && <Guide hasFiles={Boolean(scan?.files.length)} onClose={() => { setGuideOpen(false); window.requestAnimationFrame(() => helpButtonRef.current?.focus()); }} />}
   </div>;
 }

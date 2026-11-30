@@ -10,7 +10,7 @@ function mimeType(name: string) {
   return "image/jpeg";
 }
 
-function useImageUrl(sourceDir: string, fileName: string, active: boolean, thumbnail = false) {
+export function useImageUrl(sourceDir: string, fileName: string, active: boolean, thumbnail = false, revision = 0) {
   const [url, setUrl] = useState<string | null>(null);
   const [error, setError] = useState(false);
 
@@ -36,7 +36,7 @@ function useImageUrl(sourceDir: string, fileName: string, active: boolean, thumb
       cancelled = true;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [sourceDir, fileName, active, thumbnail]);
+  }, [sourceDir, fileName, active, thumbnail, revision]);
 
   function handleImageError() {
     setUrl(null);
@@ -45,6 +45,8 @@ function useImageUrl(sourceDir: string, fileName: string, active: boolean, thumb
 
   return { url, error, handleImageError };
 }
+
+export type ImageUrl = ReturnType<typeof useImageUrl>;
 
 export function Thumbnail({ sourceDir, fileName }: { sourceDir: string; fileName: string }) {
   const element = useRef<HTMLSpanElement>(null);
@@ -73,12 +75,12 @@ export function Thumbnail({ sourceDir, fileName }: { sourceDir: string; fileName
   </span>;
 }
 
-export function ImageViewer({ sourceDir, fileName, onZoom }: {
-  sourceDir: string;
+export function ImageViewer({ image, fileName, onZoom }: {
+  image: ImageUrl;
   fileName: string;
   onZoom?: () => void;
 }) {
-  const { url, error, handleImageError } = useImageUrl(sourceDir, fileName, Boolean(fileName));
+  const { url, error, handleImageError } = image;
   return <div className="image-viewer">
     {url ? <img src={url} alt={`Vista de ${fileName}`} onError={handleImageError} /> :
       <div className="image-placeholder">{error ? `No se pudo mostrar la imagen: ${fileName}` : "Cargando imagen…"}</div>}
@@ -86,12 +88,12 @@ export function ImageViewer({ sourceDir, fileName, onZoom }: {
   </div>;
 }
 
-export function ZoomableImageViewer({ sourceDir, fileName, onClose }: {
-  sourceDir: string;
+export function ZoomableImageViewer({ image, fileName, onClose }: {
+  image: ImageUrl;
   fileName: string;
   onClose: () => void;
 }) {
-  const { url, error, handleImageError } = useImageUrl(sourceDir, fileName, true);
+  const { url, error, handleImageError } = image;
   const viewportRef = useRef<HTMLDivElement>(null);
   const pendingCenter = useRef<{ x: number; y: number } | null>(null);
   const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 });
@@ -110,7 +112,7 @@ export function ZoomableImageViewer({ sourceDir, fileName, onClose }: {
   useEffect(() => {
     setImageSize({ width: 0, height: 0 });
     setZoomIndex(0);
-  }, [sourceDir, fileName]);
+  }, [fileName]);
 
   const fit = imageSize.width && imageSize.height && viewportSize.width && viewportSize.height
     ? Math.min(1, viewportSize.width / imageSize.width, viewportSize.height / imageSize.height)
