@@ -155,7 +155,7 @@ h2 { font-size: clamp(32px, 3.4vw, 45px); line-height: 1.15; letter-spacing: -1.
 .download-copy, .download-action { position: relative; }
 .download-panel .eyebrow { color: #b5d0e4; font-size: 10px; }
 .download-panel h2 { font-size: 58px; font-weight: 550; line-height: 1.05; letter-spacing: -2.6px; margin-top: 18px; }
-.download-panel h2 span { color: #82b4d5; }
+.download-panel h2 .title-line > span { color: #82b4d5; }
 .download-copy > p:last-child { font-size: 16px; line-height: 1.8; margin-top: 24px; color: #c0d2e1; }
 .download-action { display: flex; flex-direction: column; align-items: center; flex-shrink: 0; }
 .platform { display: flex; gap: 9px; align-items: center; font-size: 10px; letter-spacing: 1.25px; color: #c7ddeb; margin-bottom: 22px; }
@@ -417,7 +417,48 @@ h2 { font-size: clamp(32px, 3.4vw, 45px); line-height: 1.15; letter-spacing: -1.
 .hero-actions { margin-top: 21px; }
 .hero-assurance { margin-top: 14px; }
 .hero-grid { inset-inline: 0; mask-image: radial-gradient(ellipse at center, transparent, black); }
-.section-heading.is-visible h2 { animation: print-heading .85s var(--ease) both; }
+.title-mask { display: block; overflow: clip; padding: .09em .06em; margin: -.09em -.06em; }
+.title-line { display: block; position: relative; isolation: isolate; transform-origin: left bottom; }
+@media (prefers-reduced-motion: no-preference) {
+  #hero-title .title-line, .is-visible .title-line {
+    animation: lift-line .86s cubic-bezier(.16,.82,.22,1) backwards;
+  }
+  #hero-title .title-mask:nth-child(2) .title-line,
+  .is-visible .title-mask:nth-child(2) .title-line { animation-delay: .13s; }
+  .section-heading.will-reveal, .download-panel.will-reveal,
+  .assembly.will-reveal { opacity: 1; transform: none; transition: none; }
+  .header-inner .brand, .header-inner nav a,
+  .is-visible .eyebrow, .section-heading.is-visible > p,
+  .feature-row.is-visible p, .assembly.is-visible > p,
+  .copy-steps .is-visible p, .download-panel.is-visible .download-copy > p:last-child,
+  .download-panel.is-visible .download-action, .compatibility.is-visible .format-list span {
+    animation: settle-copy .64s var(--ease) .12s backwards;
+  }
+  .header-inner nav a:nth-child(2), .compatibility.is-visible .format-list span:nth-child(2) { animation-delay: .19s; }
+  .header-inner nav a:nth-child(3), .compatibility.is-visible .format-list span:nth-child(3) { animation-delay: .26s; }
+  .compatibility.is-visible .format-list span:nth-child(4),
+  .download-panel.is-visible .download-action { animation-delay: .33s; }
+  .copy-steps li.is-visible svg { animation: stamp .58s var(--ease) backwards; }
+  .feature-row.is-visible h3, .copy-steps li.is-visible h3, .assembly.is-visible h3 {
+    animation: lift-line .68s var(--ease) backwards;
+  }
+  .download-panel.is-visible .download-orbits i {
+    animation: orbit-open 1.3s var(--ease) backwards;
+  }
+  .download-orbits i:nth-child(2) { animation-delay: .12s !important; }
+  .download-orbits i:nth-child(3) { animation-delay: .24s !important; }
+}
+@keyframes lift-line {
+  from { opacity: 0; transform: translateY(.86em) rotate(1.4deg); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes settle-copy {
+  from { opacity: 0; transform: translateY(11px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes orbit-open {
+  from { opacity: 0; transform: translate(-15%, -50%) scale(.68); }
+}
 .feature-main { border-radius: 0 16px 16px 16px; margin-top: 18px; overflow: visible; }
 .feature-main::before {
   width: 43%; height: 20px; inset: -18px auto auto 0; border: 0; border-radius: 8px 0 0 0;
